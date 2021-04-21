@@ -5,6 +5,43 @@
  - Group policy validation: checks about handshake type, etc.
  - AS/policy validation: Checks to see whether syntactically and semantically correct messages should be adopted or dropped (Is a member allowed to add another member? Is a member allowed to remove another member?)
 
+# Expanded list of validation steps
+
+ - MLSCiphertext:
+   - group id must exist (usually checked by the DS already)
+   - epoch must be within bounds
+   - AAD can be extracted/evaluated
+   - attempt decryption -> return MLSPlaintext and go to phase 1b (note that this modifies the SecretTree and is only guaranteed to work once, persistence)
+ - MLSPlaintext:
+   - Phase 1a (only if it was *not* decrypted from an MLSCiphertext)
+     - group id must exist (usually checked by the DS already)
+     - epoch must be within bounds
+     - content_type must not be application
+     - AAD can be extracted/evaluated
+     - IFF sender is a group member, membership_tag must be present & successfully validated
+   - Phase 1b (only if it was decrypted from an MLSCiphertext)
+     - sender_type must be member
+   - Phase 2 (following from either phase 1a or 1b)
+     - IFF content_type is a commit, confirmation_tag must be present
+     - Signature verification: Requires the AS (potentially blocking & persistence step might be required)
+     - subsequent steps depend on content_type
+ - Content type: Application
+ - Content type: Proposal
+   - Semantic checks:
+     - Add Proposal: Double join
+     - Remove Proposal: Ghost removal
+     - Update Proposal: Identity must be unchanged
+   - Operations like Add, Remove must be validated by AS: (potentially blocking & persistence step might be required)
+ - Content type: Commit
+   - all proposals (either inline or referenced) must be valid (see Content type: Proposal) potentially blocking & persistence step might be required)
+   - Commit must not cover inline Remove proposal (self-removal cannot be committed)
+   - Path must be present, unless Commit only covers Add Proposals
+   - Path must be the right length
+   - Staging step: proposals must be applied to modify the provisional tree 
+   - Path must be applied and decrypt correctly
+   - New public keys from Path must be verified and match the private keys from the direct path
+   - Confirmation tag must be successfully verified
+
 ### Syntax validation
 
  - Valid decoding
