@@ -5,7 +5,7 @@
  - Group policy validation: checks about handshake type, etc.
  - AS/policy validation: Checks to see whether syntactically and semantically correct messages should be adopted or dropped (Is a member allowed to add another member? Is a member allowed to remove another member?)
 
-# Expanded list of validation steps
+# Detailed list of validation steps
 
  - MLSCiphertext:
    - group id must exist (usually checked by the DS already)
@@ -32,7 +32,7 @@
    - Operations like Add, Remove must be validated by AS: (potentially blocking & persistence step might be required)
  - Content type: Commit
    - all proposals (either inline or referenced) must be valid (see Content type: Proposal) potentially blocking & persistence step might be required)
-   - Commit must not cover inline Remove proposal (self-removal cannot be committed)
+   - Commit must not cover inline self Remove proposal
    - Path must be present, unless Commit only covers Add Proposals
    - Path must be the right length
    - Staging step: proposals must be applied to modify the provisional tree 
@@ -40,25 +40,85 @@
    - New public keys from Path must be verified and match the private keys from the direct path
    - Confirmation tag must be successfully verified
 
-### Syntax validation
+# API
 
- - Valid decoding
+```
+impl ManagedGroup {
+  fn phase1_ciphertext(&mut self, mls_ciphertext: MlsCiphertext) -> Result<UnverifiedMessage, ManagedGroupError> {
+    /*
+		 - epoch must be within bounds
+		 - AAD can be extracted/evaluated
+		 - decryption
+		 - IFF content_type is a commit, confirmation_tag must be present
+    */
+  }
+  
+  fn phase1_plaintext(&self, mls_plaintext: MlsPlaintext) -> Result<UnverifiedMessage, ManagedGroupError> {
+    /*
+     - epoch must be within bounds
+		 - AAD can be extracted/evaluated
+		 - content_type must not be application
+		 - IFF sender is a group member, membership_tag must be present & successfully validated
+		 - IFF content_type is a commit, confirmation_tag must be present
+    */
+  }
+  
+  fn phase2_processing(&self, message: UnverifiedMessage, signature_key: Option<SignatureKey>) -> Result<Phase3Message, ManagedGroupError> {
+    /*
+     - Signature verification, either with leaf key or optional parameter
+     - IF Commit:
+       - Extract all inline & pending proposals
+     - Semantic validation of all proposals
+       - IF Add Proposal: Double join check
+       - IF Remove Proposal: Ghost removal check
+       - IF Update Proposal: Identity must be unchanged
+     - IF Commit:
+       - Commit must not cover inline self Remove proposal
+       - Path must be present, unless Commit only covers Add Proposals
+       - Path must be the right length
+       - Staging step: proposals must be applied to modify the provisional tree
+			 - Path must be applied and decrypt correctly
+			 - New public keys from Path must be verified and match the private keys from the direct path
+			 - Confirmation tag must be successfully verified
+    */
+  }
+  
+  fn phase3_store_pending_proposal(&mut self, pending_proposal: PendingProposal) -> () {}
+  
+  fn phase3_merge_staged_commit(&mut self, staged_commit: StagedCommit, psks: &[Psks]) -> Result<(), ManagedGroupError> {
+    /*
+     - Merge staged Commit values into internal group stage
+    */
+  }
+}
 
-### Semantic validation
+impl UnverifiedMessage {
+  fn aad(&self) -> &[u8] {}
+  fn credential(&self) -> &Credential {}
+}
 
- - Epoch & group check
- - Valid ciphertext decryption
- - Signature verification
- - Membership tag verification
- - Double join verification
- - Ghost removal verification
- - Update verification
+enum Phase3Message {
+  ApplicationMessage(Vec<u8>),
+  ProposalMessage(PendingProposal),
+  StagedCommitMessage(StagedCommit),
+}
 
-### Group policy validation
+enum PendingProposal {
+  Add(PendingAddProposal),
+  Remove(PendingRemoveProposal),
+  Update(PendingRemoveProposal),
+  Psk(PendingPskProposal),
+}
 
- - Check if handshake message type is according to policy
+impl StagedCommit {
+  fn adds(&self) -> &[PendingAddProposal] {}
+  fn removes(&self) -> &[PendingRemoveProposal] {}
+  fn updates(&self) -> &[PendingUpdate] {}
+  fn psks(&self) -> &[PendingPskProposal] {}
+}
+```
 
-# Message validation lifecycle
+# Legacy stuff
 
 ### Validation function
 
