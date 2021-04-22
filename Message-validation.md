@@ -42,7 +42,7 @@
 
 # API
 
-```
+```rust
 impl ManagedGroup {
   fn phase1_ciphertext(&mut self, mls_ciphertext: MlsCiphertext) -> Result<UnverifiedMessage, ManagedGroupError> {
     /*
@@ -139,7 +139,7 @@ The message is checked and marked as either valid or invalid. Proposals are stor
 #### Commits
 
 The message is checked and marked as either valid, invalid or pending validation. If the Commit message covers proposals that require validation by the AS, a `PendingValidationMessage` type message is returned. The list of operations in that message covers all relevant proposals that were previously received in the current epoch.
-```
+```rust
 impl ManagedGroup {
     ...
     fn validate(&mut self, mls_message: MlsMessage) -> EvaluatedMessage { ... }
@@ -162,13 +162,15 @@ enum EvaluatedMessage {
 
 Valid messages are either automatically valid if they passed all checks, or can be converted from `PendingValidationMessage` by manual validation.
 
-`struct ValidPlaintextMessage(MlsPlaintext)`
+```rust
+struct ValidPlaintextMessage(MlsPlaintext)
+```
 
 ### Messages pending validation
 
 Messages are marked as pending validation if input from the AS is required.
 
-```
+```rust
 struct PendingValidationMessage {
     message: MlsPlaintext,
     operations: Vec<OperationType>,
@@ -194,7 +196,7 @@ struct AddOperation { ... }
 
 Messages that didn't pass the syntactic & semantic checks are marked as invalid with a reason for their invalidity.
 
-```
+```rust
 struct InvalidMessageDetails {
     sender: Option<Sender>,
     reason: InvalidMessageReason,
