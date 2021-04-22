@@ -11,17 +11,15 @@
    - group id must exist (usually checked by the DS already)
    - epoch must be within bounds
    - AAD can be extracted/evaluated
-   - attempt decryption -> return MLSPlaintext and go to phase 1b (note that this modifies the SecretTree and is only guaranteed to work once, persistence)
+   - attempt decryption -> return MLSPlaintext and go to phase 2 (note that this modifies the SecretTree and is only guaranteed to work once, persistence)
  - MLSPlaintext:
-   - Phase 1a (only if it was *not* decrypted from an MLSCiphertext)
+   - Phase 1 (only if it was *not* decrypted from an MLSCiphertext)
      - group id must exist (usually checked by the DS already)
      - epoch must be within bounds
      - content_type must not be application
      - AAD can be extracted/evaluated
      - IFF sender is a group member, membership_tag must be present & successfully validated
-   - Phase 1b (only if it was decrypted from an MLSCiphertext)
-     - sender_type must be member
-   - Phase 2 (following from either phase 1a or 1b)
+   - Phase 2
      - IFF content_type is a commit, confirmation_tag must be present
      - Signature verification: Requires the AS (potentially blocking & persistence step might be required)
      - subsequent steps depend on content_type
