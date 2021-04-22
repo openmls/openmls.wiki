@@ -46,20 +46,20 @@
 impl ManagedGroup {
   fn phase1_ciphertext(&mut self, mls_ciphertext: MlsCiphertext) -> Result<UnverifiedMessage, ManagedGroupError> {
     /*
-		 - epoch must be within bounds
-		 - AAD can be extracted/evaluated
-		 - decryption
-		 - IFF content_type is a commit, confirmation_tag must be present
+     - epoch must be within bounds
+     - AAD can be extracted/evaluated
+     - decryption
+     - IFF content_type is a commit, confirmation_tag must be present
     */
   }
   
   fn phase1_plaintext(&self, mls_plaintext: MlsPlaintext) -> Result<UnverifiedMessage, ManagedGroupError> {
     /*
      - epoch must be within bounds
-		 - AAD can be extracted/evaluated
-		 - content_type must not be application
-		 - IFF sender is a group member, membership_tag must be present & successfully validated
-		 - IFF content_type is a commit, confirmation_tag must be present
+     - AAD can be extracted/evaluated
+     - content_type must not be application
+     - IFF sender is a group member, membership_tag must be present & successfully validated
+     - IFF content_type is a commit, confirmation_tag must be present
     */
   }
   
@@ -77,13 +77,17 @@ impl ManagedGroup {
        - Path must be present, unless Commit only covers Add Proposals
        - Path must be the right length
        - Staging step: proposals must be applied to modify the provisional tree
-			 - Path must be applied and decrypt correctly
-			 - New public keys from Path must be verified and match the private keys from the direct path
-			 - Confirmation tag must be successfully verified
+       - Path must be applied and decrypt correctly
+       - New public keys from Path must be verified and match the private keys from the direct path
+       - Confirmation tag must be successfully verified
     */
   }
   
-  fn phase3_store_pending_proposal(&mut self, pending_proposal: PendingProposal) -> () {}
+  fn phase3_store_pending_proposal(&mut self, pending_proposal: PendingProposal) -> () {
+  /*
+   - Store proposal in pending proposal list
+  */
+  }
   
   fn phase3_merge_staged_commit(&mut self, staged_commit: StagedCommit, psks: &[Psks]) -> Result<(), ManagedGroupError> {
     /*
