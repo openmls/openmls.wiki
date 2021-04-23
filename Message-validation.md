@@ -124,6 +124,49 @@ impl StagedCommit {
 }
 ```
 
+## Example API usage
+
+```rust
+let unverified_message = group.phase1_ciphertext(mls_ciphertext).expect("E1"); // Could also be a plaintext message
+
+// Inspect AAD (optional)
+if unverified_message.aad() == &[1, 2, 3] {}
+
+// Inspect credential and fetch signature key from AS (optional)
+let signature_key = AuthenticationService::get_key(unverified_message.credential());
+
+let phase3_message = group.phase2_processing(unverified_message, Some(signature_key)).expect("E2");
+
+match phase3_message {
+  ApplicationMessage(bytes) => {
+    // Do something with application message.
+    // No further interaction with the group is needed.
+  },
+  ProposalMessage(pending_proposal) => {
+    // We can optionally inspect the proposal before we store in the group:
+    match &pending_proposal {
+      Add(pending_add_proposal) => {
+        // Do a policy check on that proposal
+      },
+      // Other type of propsals
+      _ => {},
+    }
+    // After the optional inspection we store the pending proposal in the group
+    group.phase3_store_pending_proposal(pending_proposal);
+  }
+  StagedCommitMessage(staged_commit) => {
+    // We can optionally inspect all proposals covered by the Commit message before we merge it into the group:
+    for add_proposal in &staged_commit.adds() {
+      // Inspect add proposals here
+    }
+    // Inspect PSKs and get them from a store:
+    let psks = staged_commit.psks.iter().map(|p| PskStore::fetch_psk(p)).collect();
+    // Merge tthe staged commit into the group
+    group.phase3_merge_staged_commit(staged_commit, psks).expect("E3");
+  }
+}
+```
+
 # Legacy stuff
 
 ### Validation function
