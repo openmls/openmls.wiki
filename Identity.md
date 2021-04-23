@@ -40,6 +40,72 @@ A core library crate implements the core of the identity system and is used in t
 ## Client
 A client library crate implements all necessary functionality for clients to handle identities and authentication.
 
+### API
+
+```rust
+type Identity = Vec<u8>;
+type PublicKey = Vec<u8>;
+type Result<T> = std::result::Result<T, Error>;
+
+pub enum Error {}
+
+#[derive(Default)]
+pub struct AuthenticationService {
+    add_proposal_policy: AddProposalPolicy,
+    remove_proposal_policy: RemoveProposalPolicy,
+}
+
+pub enum VerificationResult {
+    Valid,
+    Invalid,
+}
+
+#[derive(Default)]
+pub struct AddProposalPolicy {}
+
+#[derive(Default)]
+pub struct RemoveProposalPolicy {}
+
+pub struct VerifyAddProposal {}
+
+pub struct VerifyRemoveProposal {}
+
+pub enum ProposalVerificationRequest {
+    VerifyAddProposal(VerifyAddProposal),
+    VerifyRemoveProposal(VerifyRemoveProposal),
+}
+
+impl AuthenticationService {
+    /// Initialise the authentication service.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Set a policy for add proposal
+    pub fn set_add_proposal_policy(&mut self, policy: AddProposalPolicy) {
+        self.add_proposal_policy = policy;
+    }
+
+    /// Set a policy for remove proposal
+    pub fn set_remove_proposal_policy(&mut self, policy: RemoveProposalPolicy) {
+        self.remove_proposal_policy = policy;
+    }
+
+    /// Get the public key to verify content signed by `id`.
+    pub fn verification_key(_id: &Identity) -> Result<PublicKey> {
+        todo!();
+    }
+
+    /// Check whether a given proposal is valid.
+    pub fn policy_check(
+        &self,
+        _request: &ProposalVerificationRequest,
+    ) -> Result<VerificationResult> {
+        todo!();
+    }
+}
+```
+
 ## Service
 A service binary crate is a server implementation that is used for identity storage and retrieval.
 Clients interact with the service to store identity documents.
