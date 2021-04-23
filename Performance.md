@@ -3,6 +3,8 @@ How does OpenMLS (and MLS in general) perform in different settings?
 Performance measurements are implemented [here](https://github.com/openmls/openmls/blob/franziskus/benchmarks/benches/group.rs) and can be run with `cargo bench --bench group`.
 Make sure that check in the code which scenarios and group sizes are enabled.
 
+[OpenMLS Performance Spreadsheet](https://docs.google.com/spreadsheets/d/1nZv8lpT28JctDVo4ARBLZCKcIdvo-h8cIyN3_dIedFU)
+
 ## Real World Scenarios
 
 ### Stable group
