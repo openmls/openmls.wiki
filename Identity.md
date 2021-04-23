@@ -22,6 +22,8 @@ The [architecture document](https://messaginglayersecurity.rocks/mls-architectur
 
 This document describes a potential implementation of the authentication server.
 
+The [Authorization Service](./Authorization.md) is responsible for authorization and policy checking.
+
 ## Open Questions
 - [ ] Use basic credentials or define new ones?
 - [ ] This is a minimal working system, do we want something bigger?
@@ -49,58 +51,11 @@ type Result<T> = std::result::Result<T, Error>;
 
 pub enum Error {}
 
-#[derive(Default)]
-pub struct AuthenticationService {
-    add_proposal_policy: AddProposalPolicy,
-    remove_proposal_policy: RemoveProposalPolicy,
-}
-
-pub enum VerificationResult {
-    Valid,
-    Invalid,
-}
-
-#[derive(Default)]
-pub struct AddProposalPolicy {}
-
-#[derive(Default)]
-pub struct RemoveProposalPolicy {}
-
-pub struct VerifyAddProposal {}
-
-pub struct VerifyRemoveProposal {}
-
-pub enum ProposalVerificationRequest {
-    VerifyAddProposal(VerifyAddProposal),
-    VerifyRemoveProposal(VerifyRemoveProposal),
-}
+pub struct AuthenticationService {}
 
 impl AuthenticationService {
-    /// Initialise the authentication service.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Set a policy for add proposal
-    pub fn set_add_proposal_policy(&mut self, policy: AddProposalPolicy) {
-        self.add_proposal_policy = policy;
-    }
-
-    /// Set a policy for remove proposal
-    pub fn set_remove_proposal_policy(&mut self, policy: RemoveProposalPolicy) {
-        self.remove_proposal_policy = policy;
-    }
-
     /// Get the public key to verify content signed by `id`.
     pub fn verification_key(_id: &Identity) -> Result<PublicKey> {
-        todo!();
-    }
-
-    /// Check whether a given proposal is valid.
-    pub fn policy_check(
-        &self,
-        _request: &ProposalVerificationRequest,
-    ) -> Result<VerificationResult> {
         todo!();
     }
 }
