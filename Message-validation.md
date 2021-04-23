@@ -42,6 +42,8 @@
 
 # API
 
+*[temporary discussion doc](https://docs.google.com/document/d/1mtA7nqfh1v2guvh-7fGYEYAWaFDdLvf4i9n602RL0iE/edit?usp=sharing)*
+
 ```rust
 impl ManagedGroup {
   fn phase1_ciphertext(&mut self, mls_ciphertext: MlsCiphertext) -> Result<UnverifiedMessage, ManagedGroupError> {
