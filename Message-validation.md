@@ -46,7 +46,7 @@
 
 ```rust
 impl ManagedGroup {
-  fn phase1_ciphertext(&mut self, mls_ciphertext: MlsCiphertext) -> Result<UnverifiedMessage, ManagedGroupError> {
+  fn parse_message(&mut self, mls_message: MlsMessage) -> Result<UnverifiedMessage, ManagedGroupError> {
     /*
      - epoch must be within bounds
      - AAD can be extracted/evaluated
@@ -55,17 +55,7 @@ impl ManagedGroup {
     */
   }
   
-  fn phase1_plaintext(&self, mls_plaintext: MlsPlaintext) -> Result<UnverifiedMessage, ManagedGroupError> {
-    /*
-     - epoch must be within bounds
-     - AAD can be extracted/evaluated
-     - content_type must not be application
-     - IFF sender is a group member, membership_tag must be present & successfully validated
-     - IFF content_type is a commit, confirmation_tag must be present
-    */
-  }
-  
-  fn phase2_processing(&self, message: UnverifiedMessage, signature_key: Option<SignatureKey>) -> Result<Phase3Message, ManagedGroupError> {
+  fn process_unverified_message(&self, message: UnverifiedMessage, signature_key: Option<SignatureKey>) -> Result<ProcessedMessage, ManagedGroupError> {
     /*
      - Signature verification, either with leaf key or optional parameter
      - IF Commit:
@@ -85,17 +75,22 @@ impl ManagedGroup {
     */
   }
   
-  fn phase3_store_pending_proposal(&mut self, pending_proposal: PendingProposal) -> () {
+  fn store_pending_proposal(&mut self, pending_proposal: PendingProposal) -> () {
   /*
    - Store proposal in pending proposal list
   */
   }
   
-  fn phase3_merge_staged_commit(&mut self, staged_commit: StagedCommit, psks: &[Psks]) -> Result<(), ManagedGroupError> {
+  fn merge_staged_commit(&mut self, staged_commit: StagedCommit, psks: &[Psks]) -> Result<(), ManagedGroupError> {
     /*
      - Merge staged Commit values into internal group stage
     */
   }
+}
+
+enum MlsMessage {
+  Ciphertext(MlsCiphertext),
+  Plaintext(MlsPlaintext),
 }
 
 impl UnverifiedMessage {
@@ -103,7 +98,7 @@ impl UnverifiedMessage {
   fn credential(&self) -> &Credential {}
 }
 
-enum Phase3Message {
+enum ProcessedMessage {
   ApplicationMessage(Vec<u8>),
   ProposalMessage(PendingProposal),
   StagedCommitMessage(StagedCommit),
@@ -127,7 +122,8 @@ impl StagedCommit {
 ## Example API usage
 
 ```rust
-let unverified_message = group.phase1_ciphertext(mls_ciphertext).expect("E1"); // Could also be a plaintext message
+// Parse either MlsPlaintext or MlsCiphertext
+let unverified_message = group.pares_message(mls_message).expect("E1"); 
 
 // Inspect AAD (optional)
 if unverified_message.aad() == &[1, 2, 3] {}
@@ -135,15 +131,15 @@ if unverified_message.aad() == &[1, 2, 3] {}
 // Inspect credential and fetch signature key from AS (optional)
 let signature_key = AuthenticationService::get_key(unverified_message.credential());
 
-let phase3_message = group.phase2_processing(unverified_message, Some(signature_key)).expect("E2");
+let processed_message = group.process_unverified_message(unverified_message, Some(signature_key)).expect("E2");
 
-match phase3_message {
+match processed_message {
   ApplicationMessage(bytes) => {
     // Do something with application message.
     // No further interaction with the group is needed.
   },
   ProposalMessage(pending_proposal) => {
-    // We can optionally inspect the proposal before we store in the group:
+    // We can optionally inspect the proposal before we store it in the group:
     match &pending_proposal {
       Add(pending_add_proposal) => {
         // Do a policy check on that proposal
@@ -152,7 +148,7 @@ match phase3_message {
       _ => {},
     }
     // After the optional inspection we store the pending proposal in the group
-    group.phase3_store_pending_proposal(pending_proposal);
+    group.store_pending_proposal(pending_proposal);
   }
   StagedCommitMessage(staged_commit) => {
     // We can optionally inspect all proposals covered by the Commit message before we merge it into the group:
@@ -161,8 +157,8 @@ match phase3_message {
     }
     // Inspect PSKs and get them from a store:
     let psks = staged_commit.psks.iter().map(|p| PskStore::fetch_psk(p)).collect();
-    // Merge tthe staged commit into the group
-    group.phase3_merge_staged_commit(staged_commit, psks).expect("E3");
+    // Merge the staged commit into the group
+    group.merge_staged_commit(staged_commit, psks).expect("E3");
   }
 }
 ```
