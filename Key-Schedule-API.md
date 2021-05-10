@@ -42,7 +42,7 @@ enum SymmetricSecret {
 }
 
 /// Struct to store group-specific secrets.
-struct GroupKeyStore {
+struct EpochSecrets {
     /// Symmetric secrets
     secrets: Map<Label, SymmetricSecret>,
     path_keys: Vec<HpkePrivateKey>,
@@ -55,9 +55,8 @@ pub struct KeyStore {
     credential_bundles: RwLock<HashMap<SignaturePublicKey, CredentialBundle>>,
     /// Map from key package hashe to the corresponding `KeyPackageBundle`
     init_key_package_bundles: RwLock<HashMap<Vec<u8>, KeyPackageBundle>>,
-    /// Map from a `GroupId` to a `GroupKeyStore` containing that group's
-    /// specific secrets.
-    group_secrets: RwLock<HashMap<GroupId, GroupKeyStore>>,
+    /// Map from a `GroupId` and `EpochId` to a `GroupKeyStore` containing
+    /// that group's specific secrets.
+    epoch_secrets: RwLock<HashMap<(GroupId, EpochId), EpochSecrets>>,
 }
-
 ```
