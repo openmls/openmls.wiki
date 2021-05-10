@@ -199,3 +199,133 @@ impl TreeSync {
 - [ ] Rework Diff types to be abstract and independent of the binary tree implementation
 - [ ] Do we want persistence for diffs?
 - [ ] write second version, where TreeKEM is the shallow structure that is responsible for encryption/decryption
+
+## Alternative Approach
+
+With TreeSync being the deep layer and TreeKEM being shallow.
+
+## TreeSync
+
+An alternative to having distinct SyncLeafNode and SyncParentNode structs would
+be requiring a `Node` type that implements the `TreeSyncNode` trait, which in turn
+provides getter functions for the respective fields. `TreeSync` would then
+expect some values to be present only if it's a leaf node (e.g. the signature
+and signature key). With the `Node` being completely abstract to `TreeSync`,
+it's not clear yet how much of the parent hash algorithm we can do on the
+`TreeSync` layer.
+
+Another question: Where should the caching be happening? Probably within the
+TreeSyncNode, as, ideall, TreeSync should not be bothered with performance
+optimizations. Depending
+
+```rust
+trait TreeSyncNode {
+    /// Given a node and its index, derive a parent node.
+    fn next_node(&self, index: NodeIndex) -> TreeSyncNode {}
+
+    /// Return the value of the node relevant for the parent hash.
+    /// In case of MLS, this would be the HPKEPublicKey. TreeSync
+    /// can then gather everything necessary to build the
+    /// `ParentHashInput` struct for a given node.
+    fn parent_hash_content(&self) -> &[u8] {}
+
+    /// Set the parent hash value of this node.
+    fn set_parent_hash(&mut self, Vec<u8>) {}
+
+    /// Get the parent hash value of this node.
+    fn parent_hash(&mut self) -> &[u8] {}
+
+    /// Return the content used to compute the tree hash of the
+    /// given node. It should be lazily computed and maybe cached.
+    fn tree_hash_content(&self, index: NodeIndex) -> &[u8] {}
+
+    /// Return a reference to the encoded form of this node
+    /// (without the signature).
+    fn encoded_without_signature(&self) -> &[u8] {}
+
+    /// Return the signature on the Node. This is only going to
+    /// be `Some` for leaf nodes.
+    fn signature(&self) -> Option<&[u8]> {}
+
+    /// Return the signature key of the Node. This is only going to
+    /// be `Some` for leaf nodes.
+    fn signature_key(&self) -> Option<&SignaturePublicKey> {}
+}
+```
+
+
+```rust
+struct SyncLeafNode<Node> {
+    node: Node,
+}
+
+struct SyncParentNode<Node> {
+    node: Node,
+    parent_hash: Vec<u8>,
+    /// Tree hash of the node (not the whole tree).
+    tree_hash: Vec<u8>,
+}
+
+enum SyncNode<Node> {
+    LeafNode(SyncLeafNode<Node>),
+    ParentNode(SyncParentNode<Node>),
+}
+
+struct TreeSync<Node> {
+    BinaryTree<Option<SyncNode<Node>>>
+}
+```
+
+### TreeSyncDiffs
+
+```rust
+struct TreeSyncDiff {
+    nodes: Vec<(NodeIndex,Option<SyncNode>)>,
+}
+```
+
+### TreeSync API
+
+```rust
+impl TreeSync<Node> {
+    /// Compute the tree hash.
+    fn tree_hash(&self) -> Vec<u8> {}
+
+    /// Verify the parent hash of every parent node.
+    fn verify_parent_hashes -> Result<(), TreeSyncError> {}
+
+    /// Verify the parent hashes of the tree that would result from merging
+    /// the given `TreeSyncDiff` with this `TreeSync` instance.
+    fn verify_diff(&self, diff:TreeSyncDiff) -> Result<(), TreeSyncError> {}
+
+    /// Merge the given diff into the `TreeSync` instance.
+    fn merge_diff(&mut self, tree_sync_diff: TreeSyncDiff) -> Result<(), TreeSyncError> {}
+
+    /// Create an `UpdatePath`. If no `SyncLeafNode` is given, generate a
+    /// fresh one based on the existing one.
+    fn create_update(&self, SyncLeafNode<Node>) -> Result<UpdatePath, TreeKemError> {}
+
+    /// Process an Update to the tree. A `KeyPackageBundle` needs to be included
+    /// if the own leaf is updated.
+    fn process_update(&self, UpdatePath, impl Into<Option<KeyPackageBundle>>) -> Result<TreeKemDiff, TreeKemError> {}
+
+    /// Adds a `KeyPackge` to the tree either by filling a blank leaf or by
+    /// creating a new leaf.
+    fn add(&self, KeyPackage) -> Result<TreeKemDiff, TreeKemError> {}
+
+    /// Remove a group member by blanking the target leaf and its direct path.
+    fn remove(&self, LeafIndex) -> Result<TreeKemDiff, TreeKemError> {}
+
+    /// Merge the changes contained in a `TreeKemDiff` into the `TreeKem`.
+    fn merge_diff(&mut self, diff: TreeKemDiff) -> Result<(), TreeKemError> {}
+
+
+}
+```
+
+## TreeKEM Trait
+
+```rust
+trait TreeKem {
+}
+```
