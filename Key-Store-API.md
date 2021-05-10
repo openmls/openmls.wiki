@@ -1,5 +1,3 @@
-# OpenMLS Key Store
-
 ![](https://img.shields.io/badge/status-wip-orange.svg?style=for-the-badge)
 
 The OpenMLS key store is used to store all private and public key material that is persisted.
