@@ -1,5 +1,4 @@
-Identity & Authentication Service
----
+![](https://img.shields.io/badge/status-wip-orange.svg?style=for-the-badge)
 
 The MLS protocol and architecture specification leave the identity problem open to the application to solve.
 This document describes one option to solve the identity problem, which is also used for a proof of concept MLS service based on OpenMLS (TODO: link).
