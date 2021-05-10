@@ -1,5 +1,4 @@
-Authorization Service
----
+![](https://img.shields.io/badge/status-wip-orange.svg?style=for-the-badge)
 
 The authorization service implements and checks policies for MLS.
 While this is even less defined in the MLS specifications this document describes a solution that is also used in a PoC on top of OpenMLS.
