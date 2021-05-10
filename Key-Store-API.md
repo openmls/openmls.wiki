@@ -98,7 +98,7 @@ pub trait KeyStoreValue {
     fn deserialize(raw: &[u8]) -> Self;
 }
 
-pub struct KeyStoreIdentifier = [u8; 256];
+pub struct KeyStoreIdentifier([u8; 256]);
 
 /// Any value that is used as key to index values in the key store mut implement
 /// this trait.
