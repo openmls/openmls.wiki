@@ -81,24 +81,26 @@ This is especially interesting for key stores that use hardware backed key stora
 that doesn't allow private key retrieval.
 
 - [ ] async? (FK)
+- [ ] cache (FK)
+- [ ] references vs values(FK)
 
 ```rust
-/// The OpenMLS Key Store trait
-pub trait OpenMlsKeyStore {
-    fn store(&self, k: impl KeyStoreId, v: impl KeyStoreValue);
-    fn read<V>(&self, k: impl KeyStoreId) -> V;
-    fn update<V: KeyStoreValue>(&self, k: impl KeyStoreId, v: V) -> Option<V>;
-    fn delete(&self, k: impl KeyStoreId);
+/// The main Key Store trait
+pub trait KeyStoreTrait {
+    fn store(&self, k: &impl KeyStoreId, v: &impl KeyStoreValue) -> Result<()>;
+    fn read<V: KeyStoreValue>(&self, k: &impl KeyStoreId) -> Result<V>;
+    fn update<V: KeyStoreValue>(&self, k: &impl KeyStoreId, v: V) -> Result<V>;
+    fn delete(&self, k: &impl KeyStoreId) -> Result<()>;
 }
 
 /// Any value that is stored in the key store must implement this trait.
 /// In most cases these are the raw bytes of the object.
 pub trait KeyStoreValue {
     fn serialize(&self) -> Vec<u8>;
-    fn deserialize(raw: &[u8]) -> Self;
+    fn deserialize(raw: &[u8]) -> Self
+    where
+        Self: Sized;
 }
-
-pub struct KeyStoreIdentifier([u8; 256]);
 
 /// Any value that is used as key to index values in the key store mut implement
 /// this trait.
