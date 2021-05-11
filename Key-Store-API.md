@@ -5,6 +5,8 @@ Temporary values are held in memory by the library unless stated otherwise (see 
 We define a key store API trait and give one implementation.
 Other implementations are possible if key material is supposed to be stored differently.
 
+See the [Key store playground](https://github.com/franziskuskiefer/key-store-rs) for code examples.
+
 ## Temporary Key Material and Persistence
 
 When creating or processing a commit, a provisional group state is created, including both tree and KeySchedule secrets.
@@ -83,13 +85,14 @@ that doesn't allow private key retrieval.
 - [ ] async? (FK)
 - [ ] cache (FK)
 - [ ] references vs values(FK)
+- [ ] don't export private keys? (FK)
 
 ```rust
 /// The main Key Store trait
 pub trait KeyStoreTrait {
     fn store(&self, k: &impl KeyStoreId, v: &impl KeyStoreValue) -> Result<()>;
     fn read<V: KeyStoreValue>(&self, k: &impl KeyStoreId) -> Result<V>;
-    fn update<V: KeyStoreValue>(&self, k: &impl KeyStoreId, v: V) -> Result<V>;
+    fn update(&self, k: &impl KeyStoreId, v: V) -> Result<()>;
     fn delete(&self, k: &impl KeyStoreId) -> Result<()>;
 }
 
@@ -110,20 +113,20 @@ pub trait KeyStoreId: Eq {
 
 /// This crate can be implemented in addition to `OpenMlsKeyStore`
 pub trait OpenMlsKeyGenerator {
-    fn new_secret(&self, k: impl KeyStoreId, secret_len: usize);
+    fn new_secret(&self, k: impl KeyStoreId, secret_len: usize) -> Result<()>;
     fn new_credential_bundle(
         &self,
         k: impl KeyStoreId,
         c_type: CredentialType,
         scheme: SignatureScheme,
-    );
+    ) -> Result<()>;
     fn new_key_package_bundle(
         &self,
         k: impl KeyStoreId,
         credential_id: impl KeyStoreId,
         ciphersuite: CiphersuiteName,
         extensions: &[<Box<dyn Extension>],
-    );
+    ) -> Result<()>;
 }
 ```
 
