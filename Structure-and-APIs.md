@@ -262,22 +262,24 @@ trait TreeSyncNode {
 ```
 
 Questions:
-* should there be two different TreeSyncNode types (or an enum)? One for parent, one for
+
+- should there be two different TreeSyncNode types (or an enum)? One for parent, one for
   leaf? If not, some functions like `signature()` have to return an option type,
   as they don't apply to parent nodes.
-* should the caching of values take place at or underneath the TreeSync
+- should the caching of values take place at or underneath the TreeSync
   abstraction layer?
+- [ ] What's a `NodeSeed`? (FK)
 
 ### TreeSync API
 
-* update: replace the data in a leaf node with the given data and blank the
+- update: replace the data in a leaf node with the given data and blank the
   direct path of the leaf
-* remove: turn a leaf node and its direct path blank, truncate the tree
-* add: add data to the first non-blank leaf or, if there are no blank leaves,
+- remove: turn a leaf node and its direct path blank, truncate the tree
+- add: add data to the first non-blank leaf or, if there are no blank leaves,
   expand the tree to the right by adding a blank intermediate node, as well as a
   new leaf containing the data. For every node in the new leaf's direct path,
   add the index of the leaf to list of unmerged nodes.
-* update_path: update data in a leaf node and create a direct path by using a
+- update_path: update data in a leaf node and create a direct path by using a
   "node_seed" to create the leaf's parent node, as well as a new node seed and
   so on...
 
@@ -323,6 +325,11 @@ changes into account.
 All other changes are pretty much independent operations (if the list of commits
 is "valid" according to the spec).
 
+Questions:
+
+- [ ] Why does the `SyncNode` get parametrized with a `TreeSyncNode`? Also, it's not parametrized at all further down. (FK)
+- [ ] You can't have two `merge_diff` functions 😄 Why should the `TreeSync` merge a `TreeKemDiff`? (FK)
+- [ ] I don't think I understand what's happening in the node and what's happening in the tree. (FK)
 
 ### TreeSyncDiffs
 
@@ -346,13 +353,14 @@ impl TreeSyncDiff {
 ```
 
 Question:
-* The TreeSyncDiff is not very well thought out. It feels like it might be
+
+- The TreeSyncDiff is not very well thought out. It feels like it might be
   possible to merge TreeSync and TreeSyncDiff such that every TreeSync is
   potentially a diff. This would mean that every TreeSync instance has an
   optional reference to another TreeSyncDiff, for which it would be a diff. I'm
   not sure, though, if this causes problems in other places such as performance
   or code complexity.
-* It's not clear, what the interaction with the KeyStore would look like in
+- It's not clear, what the interaction with the KeyStore would look like in
   terms of abstraction. Maybe `NodeSeed` would have to offer a few functions
   that return values that are compatible with the KeyStore API.
 
@@ -400,7 +408,13 @@ fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<TreeSyncDiff, App
 }
 ```
 
+Questions:
 
+- [ ] `self.tree_sync.update(key_package.into())` is called but this function doesn't exist. (FK)
+- [ ] All `TreeSync` functions return a diff such that subsequent calls will not know about the previous changes.
+      I didn't think it through, but don't we run into trouble with this? (FK)
+      Would it be easier to operate on a mutable diff object instead?
+      This would also avoid having to fold the diffs.
 
 ## TreeKEM Trait
 
@@ -410,8 +424,9 @@ encryption/decryption it would need access to a TreeSync instantiation, where
 needs. In particular, it would have to provide access to the public keys of each
 node.
 
-```rust
+````rust
 trait TreeKem {
 
 }
     ```
+````
