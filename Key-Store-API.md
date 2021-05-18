@@ -76,34 +76,39 @@ struct EpochSecrets {
 
 ## API
 
-The CRUD key store API is straightforward.
-Additionally, the key store allows key generation to make it unnecessary to
-generate key material outside of it with the `OpenMlsKeyGenerator` trait.
+There are three different API traits.
+The CRUD key store API is straightforward (`StoreKeys`).
+The key store allows key generation to make it unnecessary to generate key material outside of it with the `GenerateKeys` trait.
+Key stores that don't expose private key material can further implement the crypto traits.
+
 This is especially interesting for key stores that use hardware backed key storage
 that doesn't allow private key retrieval.
-
-- [ ] async? (FK)
-- [ ] cache (FK)
-- [ ] references vs values(FK)
-- [ ] don't export private keys? (FK)
 
 ```rust
 /// The main Key Store trait
 pub trait KeyStoreTrait {
     fn store(&self, k: &impl KeyStoreId, v: &impl KeyStoreValue) -> Result<()>;
     fn read<V: KeyStoreValue>(&self, k: &impl KeyStoreId) -> Result<V>;
-    fn update(&self, k: &impl KeyStoreId, v: V) -> Result<()>;
+    fn update(&self, k: &impl KeyStoreId, v: &impl KeyStoreValue) -> Result<()>;
     fn delete(&self, k: &impl KeyStoreId) -> Result<()>;
+}
+
+/// This private module is used to hide functionality of public traits.
+pub(crate) mod private {
+    use crate::Result;
+
+    #[doc(hidden)]
+    pub trait PrivateKeyStoreValue {
+        fn serialize(&self) -> Vec<u8>;
+        fn deserialize(raw: &[u8]) -> Result<Self>
+        where
+            Self: Sized;
+    }
 }
 
 /// Any value that is stored in the key store must implement this trait.
 /// In most cases these are the raw bytes of the object.
-pub trait KeyStoreValue {
-    fn serialize(&self) -> Vec<u8>;
-    fn deserialize(raw: &[u8]) -> Self
-    where
-        Self: Sized;
-}
+pub trait KeyStoreValue: private::PrivateKeyStoreValue {}
 
 /// Any value that is used as key to index values in the key store mut implement
 /// this trait.
@@ -111,22 +116,131 @@ pub trait KeyStoreId: Eq {
     fn id(&self) -> KeyStoreIdentifier;
 }
 
-/// This crate can be implemented in addition to `OpenMlsKeyStore`
-pub trait OpenMlsKeyGenerator {
-    fn new_secret(&self, k: impl KeyStoreId, secret_len: usize) -> Result<()>;
-    fn new_credential_bundle(
+// === Crypto traits === //
+
+/// Check whether the key store supports certain functionality.
+pub trait Supports {
+    fn secret_generation(&self) -> Vec<SymmetricKeyType>;
+    fn key_pair_generation(&self) -> Vec<AsymmetricKeyType>;
+}
+
+/// Generate keys.
+pub trait GenerateKeys {
+    fn new_secret(&self, k: &impl KeyStoreId, secret_len: usize) -> Result<()>;
+    fn new_key_pair<P>(&self, k: &impl KeyStoreId, key_type: AsymmetricKeyType) -> Result<P>;
+}
+
+/// HKDF
+pub trait HkdfDerive {
+    /// HKDF extract
+    /// Panics if not implemented.
+    /// This can also be used to compute an HMAC.
+    /// ☣️ **NOTE** that this returns secret key material.
+    fn extract(&self, _ikm: &impl KeyStoreId, _salt: &[u8]) -> Secret {
+        unimplemented!();
+    }
+
+    /// HKDF expand
+    /// Panics if not implemented.
+    /// ☣️ **NOTE** that this returns secret key material.
+    fn expand(&self, _prk: &impl KeyStoreId, _info: &[u8], _out_len: usize) -> Secret {
+        unimplemented!();
+    }
+
+    /// HKDF
+    /// Compute HKDF on the input and store it with the `okm` id.
+    /// This is the only function that must be implemented.
+    fn hkdf(
         &self,
-        k: impl KeyStoreId,
-        c_type: CredentialType,
-        scheme: SignatureScheme,
-    ) -> Result<()>;
-    fn new_key_package_bundle(
+        ikm: &impl KeyStoreId,
+        salt: &[u8],
+        info: &[u8],
+        out_len: usize,
+        okm: &impl KeyStoreId,
+    );
+
+    /// HKDF
+    /// Panics if not implemented.
+    /// ☣️ **NOTE** that this returns secret key material.
+    fn hkdf_export(
         &self,
-        k: impl KeyStoreId,
-        credential_id: impl KeyStoreId,
-        ciphersuite: CiphersuiteName,
-        extensions: &[<Box<dyn Extension>],
-    ) -> Result<()>;
+        _ikm: &impl KeyStoreId,
+        _salt: &[u8],
+        _info: &[u8],
+        _out_len: usize,
+    ) -> Secret {
+        unimplemented!();
+    }
+}
+
+/// AEAD
+pub trait Aead {
+    fn seal(
+        aead: AeadType,
+        key_id: &impl KeyStoreId,
+        msg: &[u8],
+        aad: &[u8],
+        nonce: &[u8],
+    ) -> Result<Ciphertext>;
+    fn open(
+        aead: AeadType,
+        key_id: &impl KeyStoreId,
+        cipher_text: &[u8],
+        aad: &[u8],
+        nonce: &[u8],
+    ) -> Result<Plaintext>;
+}
+
+/// HPKE
+pub trait Hpke {
+    /// Encrypt the `payload` to the public key stored for `key_id`.
+    fn seal(
+        hpke: hpke::Hpke,
+        key_id: &impl KeyStoreId,
+        info: &[u8],
+        aad: &[u8],
+        payload: &[u8],
+    ) -> Result<(Ciphertext, KemOutput)>;
+
+    /// Encrypt the `payload` to the public `key`.
+    fn seal_to_pk(
+        hpke: hpke::Hpke,
+        key: &PublicKey,
+        info: &[u8],
+        aad: &[u8],
+        payload: &[u8],
+    ) -> Result<(Ciphertext, KemOutput)>;
+
+    /// Encrypt the secret stored for `secret_id` to the public key stored for `key_id`.
+    fn seal_secret(
+        hpke: hpke::Hpke,
+        key_id: &impl KeyStoreId,
+        info: &[u8],
+        aad: &[u8],
+        secret_id: &impl KeyStoreId,
+    ) -> Result<(Ciphertext, KemOutput)>;
+
+    /// Encrypt the secret stored for `secret_id` to the public `key`.
+    fn seal_secret_to_pk(
+        hpke: hpke::Hpke,
+        key: &PublicKey,
+        info: &[u8],
+        aad: &[u8],
+        secret_id: &impl KeyStoreId,
+    ) -> Result<(Ciphertext, KemOutput)>;
+
+    /// Open an HPKE `cipher_text` with the private key of the given `key_id`.
+    fn open(
+        hpke: hpke::Hpke,
+        key_id: &impl KeyStoreId,
+        cipher_text: &Ciphertext,
+        kem: &KemOutput,
+        info: &[u8],
+        aad: &[u8],
+    ) -> Result<Plaintext>;
+
+    /// Derive a new HPKE keypair from the secret at `ikm_id`.
+    fn derive_key_pair(hpke: hpke::Hpke, ikm_id: &impl KeyStoreId) -> Result<()>;
 }
 ```
 
@@ -134,14 +248,14 @@ We implement a key store, that is backed by a sqlite database for storage.
 
 ```rust
 pub struct KeyStore {
-    sql: RwLock<rusqlite::Connection>;
+    sql: rusqlite::Connection;
 }
 
-impl OpenMlsKeyStore for KeyStore {
+impl StoreKeys for KeyStore {
     // ...
 }
 
-impl OpenMlsKeyGenerator for KeyStore {
+impl GenerateKeys for KeyStore {
     // ...
 }
 ```
