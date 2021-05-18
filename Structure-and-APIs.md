@@ -208,123 +208,15 @@ With TreeSync being the deep layer and TreeKEM being shallow.
 
 TreeSync is a tree structure that keeps data in a left-balanced binary tree
 structure. Not every node has to contain data. A node not containing data is
-considered blank. TreeSync allows several operations to modify that data:
-* update_leaf: replace the data in a leaf node with the given data and blank the
-  direct path of the leaf
-* remove: turn a leaf node and its direct path blank, truncate the tree
-* add: add data to the first non-blank leaf or, if there are no blank leaves,
-  expand the tree to the right by adding a blank intermediate node, as well as a
-  new leaf containing the data. For every node in the new leaf's direct path,
-  add the index of the leaf to list of unmerged nodes.
-* update_path: update data in a leaf node and create a direct path by using a
-  "node_seed" to create the leaf's parent node, as well as a new node seed and
-  so on...
+considered blank.
 
-TODO: Where should we keep the `unmerged_leaves` data? On top of or underneath
-the layer of abstraction?
-
-### TreeSync Usage Examples
-
-Order of operations:
-
-* take a list of proposals and convert them to a list of TreeSync operations,
-  i.e. a TreeSync Diff
-* figure out if we need to include a path.
-  * if it's our own path, prepare it ahead of time (creating private values in
-    the process) and then apply the public values to TreeSync, obtaining a diff.
-    * when processing a path, TreeSync will automatically compute the parent
-      hash of the new leaf
-    * if the value returned by parent_hash() of the current leaf is empty, it
-      sets the parent hash
-    * if not, it compares the result to the computed parent hash and returns an
-      error if it doesn't match
-* We can now use the diffs from the proposals and the path to obtain a tree hash
-
-Generally, it might make sense to have TreeSync only deal with public values, as
-that's what we want to sync in the end. Private values should be artifacts of
-the preparation of changes we want to make to TreeSync.
-
-Question: Should TreeSync be blank-aware?
-* Advantages:
-  * fewer things we have to hide under the node abstraction
-  * less complexity in some of the TreeSync algorithms
-* Disadvantage:
-  * TreeSync is generally a little less generic
-
-```rust
-/// This function demonstrates how TreeSync could be used to manage a tree and could be
-/// used in both create_commit and apply_commit to create a provisional tree and the
-/// corresponding values (tree_hash, commit_secret, etc).
-fn apply_proposals(&self, other_inputs: OtherInputs) {
-    // ...
-    // as Proposals are not generic, we have to translate them
-    // individually to TreeSync operations
-    let my_new_key_package = None;
-    let mut diffs = Vec::new();
-    for proposal in &proposal_list {
-        let diff = match proposal {
-          Update(key_package) => {
-              // We process self updates later using the update_path function
-              if key_package.identity() != &self.identity {
-                  self.tree_sync.update(key_package.into())
-              } else {
-                  my_new_key_package = Some(key_package)
-              }
-          },
-          Add(key_package) => self.tree_sync.add(key_package.into()),
-          // It's not clear yet how to expose "identity" to TreeSync.
-          Remove(identity) => self.tree_sync.remove(identity),
-        };
-        diffs.push(diff);
-    }
-
-    // Collaps the diffs so we can compute the proper parent_hash
-    let diff = TreeSync::collapse_diffs(diffs);
-
-    // How to deal with path processing?
-    // * the parent hash has to be computed based on either a full
-    //   TreeSync or a (collapsed) diff
-    // * the result is (again) a diff
-    // * maybe merge the types of Diff and TreeSync?
-
-    // if we want to process a path and/or one of the updates was a
-    // self-update.
-    let diff =
-        if path_required || my_key_package.is_some() {
-            // The private values generated in the process are put into the key store
-            // This will compute the path secret and set it in the new leaf node.
-            self.tree_sync.apply_path(&key_store, diff, identity, TreeSyncLeafNode(my_key_package.unwrap()), node_seed)?
-        } else {
-            diff
-        };
-
-    let tree_hash = diff.tree_hash();
-
-    // We can then prepare or apply a commit message using the proposals
-    // and have TreeKEM create an UpdatePath based on the TreeSync state
-    // and the private values in the KeyStore ...
-}
-```
-
-Question: Where should the caching be happening? Probably within the
-TreeSyncNode, as, ideally, TreeSync should not be bothered with performance
-optimizations.
-
-Question: Do we want TreeSync to be blank-aware, or is that a detail
-that should be covered by the Node implementation? Making TreeSync non-blank
-aware would probably complicate the representation of some of the algorithms.
-
-There are a few values that either TreeSync itself can store, or we need getters
-and setters that give TreeSync access.
-
-It's not clear if it's better to have distinct traits for parent and leaf nodes.
-Some functions are only relevant for leaf nodes (e.g. signature, etc), which
-would then return None or an error on a non-leaf node. On the other hand, it
-would keep things simple as we only require one trait.
+TreeSync relies on the `TreeSyncNode` to represent the layer of abstraction
+below it.
 
 ```rust
 trait TreeSyncNode {
     type NodeSeed;
+
     /// Return the value of the node relevant for the parent hash.
     /// In case of MLS, this would be the HPKEPublicKey. TreeSync
     /// can then gather everything necessary to build the
@@ -332,6 +224,15 @@ trait TreeSyncNode {
     /// Generally, we have to abstract away the parent hash, because
     /// it needs to go into the key package.
     fn parent_hash_content(&self) -> &[u8] {}
+
+    /// Get the list of unmerged leaves.
+    fn unmerged_leaves(&self) -> &[LeafIndex] {}
+
+    /// Clear the list of unmerged leaves.
+    fn clear_unmerged_leaves(&mut self) {}
+
+    /// Add a `LeafIndex` to the node's list of unmerged leaves.
+    fn add_unmerged_leaf(&mut self, LeafIndex) {}
 
     /// Set the parent hash value of this node.
     fn set_parent_hash(&mut self, Vec<u8>) {}
@@ -360,21 +261,12 @@ trait TreeSyncNode {
 }
 ```
 
-In the following, Node would have to implement `TreeSyncNode`.
-
-```rust
-struct TreeSync<Node> {
-    BinaryTree<Option<SyncNode<Node>>>
-}
-```
-
-### TreeSyncDiffs
-
-```rust
-struct TreeSyncDiff {
-    nodes: Vec<(NodeIndex,Option<SyncNode>)>,
-}
-```
+Questions:
+* should there be two different TreeSyncNode types (or an enum)? One for parent, one for
+  leaf? If not, some functions like `signature()` have to return an option type,
+  as they don't apply to parent nodes.
+* should the caching of values take place at or underneath the TreeSync
+  abstraction layer?
 
 ### TreeSync API
 
@@ -390,33 +282,125 @@ struct TreeSyncDiff {
   so on...
 
 ```rust
-impl TreeSync<Node> {
+struct TreeSync<Node: TreeSyncNode> {
+    BinaryTree<Option<SyncNode<Node>>>
+}
+
+impl TreeSync<Node: TreeSyncNode> {
     /// Compute the tree hash.
     fn tree_hash(&self) -> Vec<u8> {}
 
-    /// Verify the parent hash of every parent node.
+    /// Verify the parent hash of every parent node in the tree.
     fn verify_parent_hashes -> Result<(), TreeSyncError> {}
 
     /// Merge the given diff into the `TreeSync` instance.
     fn merge_diff(&mut self, tree_sync_diff: TreeSyncDiff) -> Result<(), TreeSyncError> {}
 
     /// Update a leaf node. We might have to pass in a LeafIndex as well.
-    fn update_leaf(&self, TreeSyncNode) -> TreeSyncDiff {}
+    fn update_leaf(&self, leaf_node: TreeSyncNode) -> TreeSyncDiff {}
 
     /// Adds a `KeyPackge` to the tree either by filling a blank leaf or by
     /// creating a new leaf. Blanks the new leaf's direct path.
-    fn add(&self, KeyPackage) -> Result<TreeSyncDiff, TreeKemError> {}
+    fn add(&self, key_package: KeyPackage) -> Result<TreeSyncDiff, TreeKemError> {}
 
     /// Remove a group member by blanking the target leaf and its direct path.
-    fn remove(&self, LeafIndex) -> Result<TreeSyncDiff, TreeKemError> {}
-
-    /// Update a leaf node, as well as its direct path based on a node_seed
-    fn update_path(&self, TreeSyncNode) -> TreeSyncDiff {}
+    fn remove(&self, leaf_index: LeafIndex) -> Result<TreeSyncDiff, TreeKemError> {}
 
     /// Merge the changes contained in a `TreeKemDiff` into the `TreeKem`.
     fn merge_diff(&mut self, diff: TreeKemDiff) -> Result<(), TreeKemError> {}
+
+    /// Create an empty diff based on this TreeSync instance. This exists so that an
+    /// `update_path` can be computed even when there are no other changes.
+    fn empty_diff(&self) -> TreeSyncDiff {}
 }
 ```
+
+Note, that the `update_path` function has to be defined on top of a diff. This
+is because the computation and setting of new parent hashes in the new path has
+to be done as the last step of a number of changes and has to take all earlier
+changes into account.
+
+All other changes are pretty much independent operations (if the list of commits
+is "valid" according to the spec).
+
+
+### TreeSyncDiffs
+
+```rust
+struct TreeSyncDiff {
+    nodes: Vec<(NodeIndex,Option<SyncNode>)>,
+}
+
+impl TreeSyncDiff {
+    /// Merge this diff with another diff. This is so that a collected diff can be
+    /// created off of which an `update_path` operation can be performed.
+    fn apply_diff(&mut self, diff: TreeSyncDiff) {}
+
+    /// Update a leaf node with the given `leaf_node`, as well as its direct path based on the `node_seed`.
+    /// This also computes and sets the `parent_hash` of all nodes involved.
+    fn update_path(&self, key_store: &KeyStore, leaf_node: TreeSyncNode, node_seed: NodeSeed) -> TreeSyncDiff {}
+
+    /// Compute the tree hash of the TreeSync instance we would get when merging the diff.
+    fn tree_hash(&self) -> Vec<u8> {}
+}
+```
+
+Question:
+* The TreeSyncDiff is not very well thought out. It feels like it might be
+  possible to merge TreeSync and TreeSyncDiff such that every TreeSync is
+  potentially a diff. This would mean that every TreeSync instance has an
+  optional reference to another TreeSyncDiff, for which it would be a diff. I'm
+  not sure, though, if this causes problems in other places such as performance
+  or code complexity.
+* It's not clear, what the interaction with the KeyStore would look like in
+  terms of abstraction. Maybe `NodeSeed` would have to offer a few functions
+  that return values that are compatible with the KeyStore API.
+
+### TreeSync Usage Example
+
+```rust
+/// This function demonstrates how TreeSync could be used to manage a tree and could be
+/// used in both create_commit and apply_commit to create a provisional tree and the
+/// corresponding values (tree_hash, commit_secret, etc).
+fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<TreeSyncDiff, ApplyProposalsError>{
+    // ...
+    // as Proposals are not generic, we have to translate them
+    // individually to TreeSync operations
+    let my_new_key_package = None;
+    let mut diffs = Vec::new();
+    for proposal in &proposal_list {
+        let diff = match proposal {
+          Update(key_package) => {
+              // We process self updates later using the update_path function
+              if key_package.identity() != &self.identity {
+                  self.tree_sync.update(key_package.into())
+              } else {
+                  my_new_key_package = Some(key_package)
+              }
+          },
+          Add(key_package) => self.tree_sync.add(key_package.into()),
+          // It's not clear yet how to expose "identity" to TreeSync.
+          Remove(identity) => self.tree_sync.remove(identity),
+        };
+        diffs.push(diff);
+    }
+
+    // Collaps the diffs so we can compute the proper parent_hash
+    let collaped_diff = diffs.iter().fold(self.empty_diff(), |folded_diff, current_diff| folded_diff.apply_diff(current_diff));
+
+    // If we want to process a path and/or one of the updates was a
+    // self-update.
+    if path_required || my_key_package.is_some() {
+        // The private values generated in the process are put into the key store
+        // This will compute the path secret and set it in the new leaf node.
+        collapsed_diff.update_path(&key_store, diff, identity, TreeSyncLeafNode(my_key_package.unwrap()), node_seed)?;
+    } else {
+        collapsed_diff
+    }
+}
+```
+
+
 
 ## TreeKEM Trait
 
@@ -428,5 +412,6 @@ node.
 
 ```rust
 trait TreeKem {
+
 }
     ```
