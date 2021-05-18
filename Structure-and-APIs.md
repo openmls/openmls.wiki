@@ -299,19 +299,20 @@ impl TreeSync<Node: TreeSyncNode> {
     /// Update a leaf node. We might have to pass in a LeafIndex as well.
     fn update_leaf(&self, leaf_node: TreeSyncNode) -> TreeSyncDiff {}
 
-    /// Adds a `KeyPackge` to the tree either by filling a blank leaf or by
+    /// Adds a new leaf to the tree either by filling a blank leaf or by
     /// creating a new leaf. Blanks the new leaf's direct path.
-    fn add(&self, key_package: KeyPackage) -> Result<TreeSyncDiff, TreeKemError> {}
+    fn add(&self, leaf_node: TreeSyncNode) -> Result<TreeSyncDiff, TreeKemError> {}
 
     /// Remove a group member by blanking the target leaf and its direct path.
     fn remove(&self, leaf_index: LeafIndex) -> Result<TreeSyncDiff, TreeKemError> {}
 
-    /// Merge the changes contained in a `TreeKemDiff` into the `TreeKem`.
-    fn merge_diff(&mut self, diff: TreeKemDiff) -> Result<(), TreeKemError> {}
-
     /// Create an empty diff based on this TreeSync instance. This exists so that an
     /// `update_path` can be computed even when there are no other changes.
     fn empty_diff(&self) -> TreeSyncDiff {}
+
+    /// Process a given update. This function determines the position of the leaf and
+    /// then figures out where to start applying the path using the given `NodeSeed`.
+    fn process_update_path(&self, key_store: &KeyStore, leaf_node: TreeSyncNode, node_seed: NodeSeed) -> TreeSyncDiff {}
 }
 ```
 
@@ -337,8 +338,10 @@ impl TreeSyncDiff {
     fn apply_diff(&mut self, diff: TreeSyncDiff) {}
 
     /// Update a leaf node with the given `leaf_node`, as well as its direct path based on the `node_seed`.
-    /// This also computes and sets the `parent_hash` of all nodes involved.
-    fn update_path(&self, key_store: &KeyStore, leaf_node: TreeSyncNode, node_seed: NodeSeed) -> TreeSyncDiff {}
+    /// This also computes and sets the `parent_hash` of all nodes involved. This funtion returns the diff
+    /// resulting from the changes to the TreeSync instance, as well as a list of `NodeSeed`s derived
+    /// from the initial `NodeSeed`.
+    fn create_update_path(&self, key_store: &KeyStore, leaf_node: TreeSyncNode, node_seed: NodeSeed) -> (TreeSyncDiff, Vec<NodeSeed>) {}
 
     /// Compute the tree hash of the TreeSync instance we would get when merging the diff.
     fn tree_hash(&self) -> Vec<u8> {}
@@ -362,7 +365,9 @@ Question:
 /// This function demonstrates how TreeSync could be used to manage a tree and could be
 /// used in both create_commit and apply_commit to create a provisional tree and the
 /// corresponding values (tree_hash, commit_secret, etc).
-fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<TreeSyncDiff, ApplyProposalsError>{
+/// It returns the diff resulting from the operations applied to the TreeSync instance,
+/// as well as the vector of `NodeSeed`s that can then be encrypted using TreeKEM.
+fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<(TreeSyncDiff,Vec<NodeSeed>), ApplyProposalsError>{
     // ...
     // as Proposals are not generic, we have to translate them
     // individually to TreeSync operations
@@ -378,7 +383,7 @@ fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<TreeSyncDiff, App
                   my_new_key_package = Some(key_package)
               }
           },
-          Add(key_package) => self.tree_sync.add(key_package.into()),
+          Add(node) => self.tree_sync.add(key_package.into()),
           // It's not clear yet how to expose "identity" to TreeSync.
           Remove(identity) => self.tree_sync.remove(identity),
         };
@@ -395,7 +400,7 @@ fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<TreeSyncDiff, App
         // This will compute the path secret and set it in the new leaf node.
         collapsed_diff.update_path(&key_store, diff, identity, TreeSyncLeafNode(my_key_package.unwrap()), node_seed)?;
     } else {
-        collapsed_diff
+        (collapsed_diff, vec![])
     }
 }
 ```
@@ -404,14 +409,34 @@ fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<TreeSyncDiff, App
 
 ## TreeKEM Trait
 
-TreeKEM would take the "node seed" discussed above and encrypt/decrypt it. For
-encryption/decryption it would need access to a TreeSync instantiation, where
-`Node` is a `TreeKemNode`, which in turn provides the functions that TreeKEM
-needs. In particular, it would have to provide access to the public keys of each
-node.
+TreeKEM would take one of the "node seed" discussed above and encrypt/decrypt
+it. For encryption/decryption it would need access to a TreeSync instance, where
+`Node` implements `TreeKemNode`, which in turn provides the functions that
+TreeKEM needs. In particular, it would have to provide access to the public keys
+of each node.
 
 ```rust
-trait TreeKem {
-
+trait TreeKemNode {
+    fn public_key(&self) -> HpkePublicKey
 }
-    ```
+
+trait TreeKem {
+    /// Create an UpdatePath by encrypting a vector of `NodeSeed`s
+    /// to the direct path of our own leaf.
+    fn encrypt_path(&self, path: Vec<NodeSeed>) -> Result<UpdatePath, TreeKemError>
+
+    /// Decrypt an UpdatePath, returning an `NodeSeed`.
+    fn decrypt_path(&self, update_path: UpdatePath) -> Result<NodeSeed, TreeKemError>
+}
+
+```
+
+Questions:
+* Should we allow TreeKEM to know about KeyPackages or do we draw the
+  abstraction line at public keys? It needs to know about KeyPackages to be able
+  to return an UpdatePath. Otherwise it would be a vector of UpdatePathNode.
+
+```rust
+impl<T: TreeKemNode + TreeSyncNode > TreeKem for TreeSync<T> {
+}
+```
