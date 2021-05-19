@@ -215,6 +215,8 @@ below it.
 
 ```rust
 trait TreeSyncNode {
+    /// NodeSeed represent a value from which a (parent) `TreeSyncNode` can be
+    /// generated. In MLS, this corresponds to a path_secret.
     type NodeSeed;
 
     /// Return the value of the node relevant for the parent hash.
@@ -268,7 +270,8 @@ Questions:
   as they don't apply to parent nodes.
 - should the caching of values take place at or underneath the TreeSync
   abstraction layer?
-- [ ] What's a `NodeSeed`? (FK)
+- [x] What's a `NodeSeed`? (FK)
+  - I added a comment on the type (kk)
 
 ### TreeSync API
 
@@ -285,7 +288,7 @@ Questions:
 
 ```rust
 struct TreeSync<Node: TreeSyncNode> {
-    BinaryTree<Option<SyncNode<Node>>>
+    BinaryTree<Option<Node>>
 }
 
 impl TreeSync<Node: TreeSyncNode> {
@@ -303,18 +306,24 @@ impl TreeSync<Node: TreeSyncNode> {
 
     /// Adds a new leaf to the tree either by filling a blank leaf or by
     /// creating a new leaf. Blanks the new leaf's direct path.
-    fn add(&self, leaf_node: TreeSyncNode) -> Result<TreeSyncDiff, TreeKemError> {}
+    fn add(&self, leaf_node: TreeSyncNode) -> Result<TreeSyncDiff, TreeSyncError> {}
 
     /// Remove a group member by blanking the target leaf and its direct path.
-    fn remove(&self, leaf_index: LeafIndex) -> Result<TreeSyncDiff, TreeKemError> {}
+    fn remove(&self, leaf_index: LeafIndex) -> Result<TreeSyncDiff, TreeSyncError> {}
 
     /// Create an empty diff based on this TreeSync instance. This exists so that an
     /// `update_path` can be computed even when there are no other changes.
     fn empty_diff(&self) -> TreeSyncDiff {}
 
-    /// Process a given update. This function determines the position of the leaf and
-    /// then figures out where to start applying the path using the given `NodeSeed`.
-    fn process_update_path(&self, key_store: &KeyStore, leaf_node: TreeSyncNode, node_seed: NodeSeed) -> TreeSyncDiff {}
+    /// Process a given update path, consisting of a vector of `TreeSyncNode`. This
+    /// function
+    /// * replaces the nodes in the direct path of the given `leaf_node` with the
+    ///   the ones in `path`,
+    /// * determines the lowest common ancestor of the given `leaf_node` and our own
+    ///   leaf and creates a new path based on the given `node_seed` from that
+    ///   ancestor and
+    /// * checks that the node contents resulting from the two steps are consistent.
+    fn process_update_path(&self, key_store: &KeyStore, leaf_node: TreeSyncNode, node_seed: NodeSeed, path: Vec<TreeSyncNode>) -> TreeSyncDiff {}
 }
 ```
 
@@ -328,9 +337,14 @@ is "valid" according to the spec).
 
 Questions:
 
-- [ ] Why does the `SyncNode` get parametrized with a `TreeSyncNode`? Also, it's not parametrized at all further down. (FK)
-- [ ] You can't have two `merge_diff` functions 😄 Why should the `TreeSync` merge a `TreeKemDiff`? (FK)
+- [x] Why does the `SyncNode` get parametrized with a `TreeSyncNode`? Also, it's not parametrized at all further down. (FK)
+  - good catch, that was a relic from an earlier revision (kk)
+- [x] You can't have two `merge_diff` functions 😄 Why should the `TreeSync` merge a `TreeKemDiff`? (FK)
+  - I removed one of those. There were a few copy-paste errors where it was
+    still `TreeKem` instead of `TreeSync` (kk)
 - [ ] I don't think I understand what's happening in the node and what's happening in the tree. (FK)
+  - Then I probably need to either implement some of the functions or have a
+    better usage example for `TreeSync` (kk)
 
 ### TreeSyncDiffs
 
@@ -386,7 +400,7 @@ fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<(TreeSyncDiff,Vec
           Update(key_package) => {
               // We process self updates later using the update_path function
               if key_package.identity() != &self.identity {
-                  self.tree_sync.update(key_package.into())
+                  self.tree_sync.update_leaf(key_package.into())
               } else {
                   my_new_key_package = Some(key_package)
               }
@@ -415,11 +429,19 @@ fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<(TreeSyncDiff,Vec
 
 Questions:
 
-- [ ] `self.tree_sync.update(key_package.into())` is called but this function doesn't exist. (FK)
-- [ ] All `TreeSync` functions return a diff such that subsequent calls will not know about the previous changes.
-      I didn't think it through, but don't we run into trouble with this? (FK)
-      Would it be easier to operate on a mutable diff object instead?
-      This would also avoid having to fold the diffs.
+- [x] `self.tree_sync.update(key_package.into())` is called but this function doesn't exist. (FK)
+  - fixed. It should have been `update_leaf` (kk)
+- [ ] All `TreeSync` functions return a diff such that subsequent calls will not
+      know about the previous changes. I didn't think it through, but don't we
+      run into trouble with this? (FK) Would it be easier to operate on a
+      mutable diff object instead? This would also avoid having to fold the
+      diffs.
+  - Good question. I believe pretty much all changes are independent, except for
+    the `update_path`, which needs to be the last operation, since it has to
+    compute and set the `parent_hash` for all nodes in the path (kk)
+  - The question how the diff works is somewhat orthogonal. We could have a
+    mutable diff, or we could have independent ones and merge in the end. No
+    strong opinion there (kk)
 
 ## TreeKEM Trait
 
@@ -439,7 +461,8 @@ trait TreeKem {
     /// to the direct path of our own leaf.
     fn encrypt_path(&self, path: Vec<NodeSeed>) -> Result<UpdatePath, TreeKemError>
 
-    /// Decrypt an UpdatePath, returning an `NodeSeed`.
+    /// Decrypt an UpdatePath, returning a `NodeSeed`, which can then be used
+    /// to call `update_path` with.
     fn decrypt_path(&self, update_path: UpdatePath) -> Result<NodeSeed, TreeKemError>
 }
 
