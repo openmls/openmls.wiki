@@ -453,7 +453,11 @@ of each node.
 
 ```rust
 trait TreeKemNode {
-    fn public_key(&self) -> HpkePublicKey
+    /// Encrypt a given plaintext to the node's public key.
+    fn encrypt(&self, plaintext: &[u8]) -> HpkeCiphertext
+
+    /// Decrypt a given ciphertext using the secret key corresponding to the node.
+    fn decrypt(&self, key_store: &KeyStore, ciphertext: &HpkeCiphertext) -> Vec<u8>
 }
 
 trait TreeKem {
@@ -474,6 +478,6 @@ Questions:
   to return an UpdatePath. Otherwise it would be a vector of UpdatePathNode.
 
 ```rust
-impl<T: TreeKemNode + TreeSyncNode > TreeKem for TreeSync<T> {
+impl<T: TreeKemNode + TreeSyncNode> TreeKem for TreeSync<T> {
 }
 ```
