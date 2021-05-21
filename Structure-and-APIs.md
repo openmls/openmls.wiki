@@ -56,13 +56,11 @@ trait TreeSyncNode {
     /// The handle under which the private value of a node should be indexed.
     type PrivateStateHandle;
 
-    /// Return the value of the node relevant for the parent hash.
-    /// In case of MLS, this would be the HPKEPublicKey. TreeSync
-    /// can then gather everything necessary to build the
-    /// `ParentHashInput` struct for a given node.
-    /// Generally, we have to abstract away the parent hash, because
-    /// it needs to go into the key package.
-    fn parent_hash_content(&self) -> &[u8] {}
+    /// Return the value of the node relevant for the parent hash and tree hash.
+    /// In case of MLS, this would be the node's HPKEPublicKey. TreeSync
+    /// can then gather everything necessary to build the `ParentHashInput`,
+    /// `LeafNodeHashInput` and `ParentNodeTreeHashInput` structs for a given node.
+    fn node_content(&self) -> &[u8] {}
 
     /// Get the list of unmerged leaves.
     fn unmerged_leaves(&self) -> &[LeafIndex] {}
@@ -78,10 +76,6 @@ trait TreeSyncNode {
 
     /// Get the parent hash value of this node.
     fn parent_hash(&self) -> &[u8] {}
-
-    /// Return the content used to compute the tree hash of the
-    /// given node. It should be lazily computed and may be cached.
-    fn tree_hash_content(&self) -> &[u8] {}
 
     /// Set the tree hash value for the given node.
     fn set_tree_hash(&mut self, Vec<u8>) {}
@@ -133,9 +127,6 @@ trait TreeSyncKeyStore<Node: TreeSyncNode> {
     /// by using it to overwrite the corresponding non-temporary values.
     fn commit_to_temporary_values(&mut self) {}
 
-    /// Get the `Node::PrivateState` corresponding to a given `NodeIndex`.
-    fn private_state(&self, node_index: NodeIndex) -> Node::PrivateState {}
-
     /// Get the `Node::NodeSeed`. Note, that it should be removed using
     /// `erase_node_seed` after it was used.
     fn node_seed(&self) -> Node::NodeSeed {}
@@ -152,11 +143,11 @@ Note, that a majority of the tree operations are performed on TreeSyncDiffs (see
 below).
 
 ```rust
-struct TreeSync<Node: TreeSyncNode> {
+struct TreeSync<Node: TreeSyncNode, KeyStore: TreeSyncKeyStore> {
     BinaryTree<Option<Node>>
 }
 
-impl<Node: TreeSyncNode> TreeSync<Node> {
+impl<Node: TreeSyncNode, KeyStore: TreeSyncKeyStore> TreeSync<Node, KeyStore> {
     /// Return the tree hash of the root node.
     fn tree_hash(&self) -> Vec<u8> {}
 
@@ -164,8 +155,9 @@ impl<Node: TreeSyncNode> TreeSync<Node> {
     fn verify_parent_hashes -> Result<(), TreeSyncError> {}
 
     /// Merge the given diff into the `TreeSync` instance. This operation
-    /// re-computes all necessary tree hashes.
-    fn merge_diff(&mut self, tree_sync_diff: TreeSyncDiff) -> Result<(), TreeSyncError> {}
+    /// re-computes all necessary tree hashes. It also commits to the
+    /// temporary values in the `KeyStore`.
+    fn merge_diff(&mut self, &key_store: KeyStore, tree_sync_diff: TreeSyncDiff) -> Result<(), TreeSyncError> {}
 
     /// Create an empty diff based on this TreeSync instance all operations
     /// are created based on an initial, empty diff.
@@ -207,9 +199,11 @@ impl<Node: TreeSyncNode, KeyStore: TreeSyncKeyStore> TreeSyncDiff<Node> {
     ///   the ones in `path`,
     /// * determines the lowest common ancestor of the given `leaf_node` and our own
     ///   leaf and creates a new path based on the given `node_seed` from that
-    ///   ancestor and
-    /// * checks that the node contents resulting from the two steps are consistent.
-    fn process_update_path(&mut self, key_store: &KeyStore, leaf_node: Node, path: Vec<Node>) -> TreeSyncDiff {}
+    ///   ancestor,
+    /// * checks that the node contents resulting from the two steps are consistent and
+    /// * stores the PrivateState of each of the new nodes, as well as the final
+    /// * `NodeSeed` in the KeyStore as temporary values.
+    fn process_update_path(&mut self, key_store: &KeyStore, leaf_node: Node, path: Vec<Node>, node_seed: NodeSeed) -> TreeSyncDiff {}
 
     /// Compute the tree hash of the TreeSync instance we would get when merging the diff.
     fn tree_hash(&self) -> Vec<u8> {}
@@ -282,8 +276,8 @@ trait<KeyStore: TreeSyncKeyStore> TreeKem<KeyStore> {
     /// to the direct path of our own leaf.
     fn encrypt_path(&self, path: Vec<NodeSeed>) -> Result<UpdatePath, TreeKemError> {}
 
-    /// Decrypt an UpdatePath, deposit the resulting `NodeSeed` in the KeyStore.
-    fn decrypt_path(&self, key_store: KeyStore, update_path: UpdatePath) -> Result<(), TreeKemError> {}
+    /// Decrypt an UpdatePath, returning the `NodeSeed` and the vector of `Node`s.
+    fn decrypt_path(&self, key_store: KeyStore, update_path: UpdatePath) -> Result<(NodeSeed, Vec<Node>), TreeKemError> {}
 }
 
 ```
@@ -292,3 +286,5 @@ Questions:
 * Should we allow TreeKEM to know about KeyPackages or do we draw the
   abstraction line at public keys? It needs to know about KeyPackages to be able
   to return an UpdatePath. Otherwise it would be a vector of UpdatePathNode.
+
+TODO: Create a KeyStore API for TreeKem. See https://github.com/franziskuskiefer/key-store-rs/blob/main/src/traits.rs
