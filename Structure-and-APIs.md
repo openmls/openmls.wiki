@@ -1,4 +1,6 @@
-# Ideas for an API structure of OpenMLS
+![](https://img.shields.io/badge/status-wip-orange.svg?style=for-the-badge)
+
+![TreeSync Architecture](./static/treesync_api.svg)
 
 ## TreeSync
 
