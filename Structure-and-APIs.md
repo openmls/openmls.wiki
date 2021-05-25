@@ -16,7 +16,7 @@ In an actual implementation, we might have to translate from the array-specific
 indices to whatever is used by the actual binary tree implementation underneath
 `TreeSync`.
 
-### TreeSyncNode
+### TreeSyncNode API
 
 TreeSync relies on the `TreeSyncNode` to represent the layer of abstraction
 below it.
@@ -114,6 +114,35 @@ trait TreeSyncKeyStore<Node: TreeSyncNode> {
 }
 ```
 
+### Binary Tree API
+
+`TreeSync` relies on an underlying full, left-balenced binary tree
+representation `FLBBinaryTree` to organise its data and to process it.
+
+As discussed above, the following binary tree API relies on the indices of an
+array-based binary tree representation. While the binary tree implementation
+needs to provide an interface based on these indices, it does not necessarily
+need to organise the data in memory in the style of the array-representation.
+
+```rust
+trait FLBBinaryTree<Node> {
+    /// Obtain a reference to the data contained in the `Node` at index `node_index`.
+    /// Returns an error if the index is outside of the tree.
+    fn node(&self, node_index: NodeIndex) -> Result<&Node, FLBBBinaryTreeError>
+
+    /// Obtain a mutable reference to the data contained in the `Node` at index `node_index`.
+    /// Returns an error if the index is outside of the tree.
+    fn node_mut(&mut self, node_index: NodeIndex) -> Result<&mut Node, FLBBBinaryTreeError>
+
+    /// Add two nodes to the right side of the tree. Nodes can only be
+    /// added in pairs to keep the tree full.
+    fn add(&mut self, node_1:Node , node_2: Node) -> Result<(), FLBBBinaryTreeError>
+
+    /// Remove the two rightmost nodes of the tree.
+    fn remove(&mut self) -> Result<(), FLBBBinaryTreeError>
+}
+```
+
 ### TreeSync API
 
 Note, that a majority of the tree operations are performed on TreeSyncDiffs (see
@@ -121,7 +150,7 @@ below).
 
 ```rust
 struct TreeSync<Node: TreeSyncNode, KeyStore: TreeSyncKeyStore> {
-    BinaryTree<Option<Node>>
+    FLBBinaryTree<Option<Node>>
 }
 
 impl<Node: TreeSyncNode, KeyStore: TreeSyncKeyStore> TreeSync<Node, KeyStore> {
@@ -281,7 +310,9 @@ TODO: Create a KeyStore API for TreeKem. See https://github.com/franziskuskiefer
 
 ## Open Questions/TODOs:
 
-- [ ] What's the `BinaryTree` API? (FK)
+- [X] What's the `BinaryTree` API? (FK)
+  * Added a secion on full, left-balanced BinaryTree API. It leaves a lot of
+    functionality in `TreeSync`, but it keeps the interface simple and small.
 - [ ] How do diffs work with the key store? (FK)
   * There's now a TreeSync specific KeyStore API that includes temporary values.
   - [X] Write an example of what kind of secrets we want to store and when, as
