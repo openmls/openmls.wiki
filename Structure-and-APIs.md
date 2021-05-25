@@ -1,28 +1,5 @@
 # Ideas for an API structure of OpenMLS
 
-## Open Questions/TODOs:
-
-- [ ] What's the `BinaryTree` API? (FK)
-- [ ] How do diffs work with the key store? (FK)
-  - [ ] Write an example of what kind of secrets we want to store and when, as
-        well as what kind of secrets we want to delete and when.
-  - [ ] Store secrets based on group + epoch.
-  - [ ] Implement CRUD interface.
-- [ ] What's the most efficient data structure for `TreeSyncDiff`? (FK)
-  * If it's a vector, the elements should get a struct.
-  * Initial idea is to make it a `HashMap<NodeIndex,TreeSyncNode>`
-- [ ] Is this API sufficient for the tree kem test vectors? (FK)
-  - No.
-- [ ] Use the `Identity` struct in `PublicTreeKem` and put the leaf index in there as long as we really need it. (FK)
-- [ ] Does any of these structs need internal mutability? (FK)
-- [ ] Should there be shared functionality for diffs? (FK)
-- [ ] `TreeSync` should have a cache for hashes. (FK)
-- [ ] Design API for TreeDEM
-- [ ] Rework Diff types to be abstract and independent of the binary tree implementation
-- [ ] Do we want persistence for diffs?
-- [ ] write second version, where TreeKEM is the shallow structure that is responsible for encryption/decryption
-
-
 ## TreeSync
 
 TreeSync is a tree structure that keeps data in a left-balanced binary tree
@@ -173,7 +150,7 @@ struct<Node: TreeSyncNode> TreeSyncDiff<Node> {
 }
 
 impl<Node: TreeSyncNode, KeyStore: TreeSyncKeyStore> TreeSyncDiff<Node> {
-    /// Update a leaf node.
+    /// Update a leaf node and blank the nodes in the updated leaf's direct path.
     fn update_leaf(&mut self, leaf_node: Node, leaf_index: LeafIndex) -> TreeSyncDiff {}
 
     /// Adds a new leaf to the tree either by filling a blank leaf or by creating a new leaf,
@@ -214,21 +191,26 @@ impl<Node: TreeSyncNode, KeyStore: TreeSyncKeyStore> TreeSyncDiff<Node> {
 
 ```rust
 /// This function demonstrates how TreeSync could be used to manage a tree and could be
-/// used in both create_commit and apply_commit to create a provisional tree and the
+/// used in create_commit to create a provisional tree and the
 /// corresponding values (tree_hash, commit_secret, etc).
 /// It returns the diff resulting from the operations applied to the TreeSync instance,
 /// as well as the vector of `NodeSeed`s that can then be encrypted using TreeKEM.
-fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<(TreeSyncDiff), ApplyProposalsError>{
+/// Note, that the application with apply_commit is slightly asymmetrical, as we would potentially have
+/// to pass in an additional `path` for TreeSync to apply.
+fn apply_proposals(&self, key_store: &KeyStore, proposal_list: Vec<Proposal>) -> Result<(TreeSyncDiff), ApplyProposalsError>{
     // ...
     // as Proposals are not generic, we have to translate them
     // individually to TreeSync operations
     // the assumption here is that the list of proposals is already
     // ordered by type and order as per commit
-    let my_new_key_package = None;
+    let mut path_required = false;
+    let mut my_new_key_package = None;
     let mut diff = self.tree_sync.empty_diff();
     for proposal in &proposal_list {
         match proposal {
           Update(key_package) => {
+              // If we process an update, we need to include a path in the end
+              path_required = true;
               // We process self updates later using the update_path function
               if key_package.identity() != &self.identity {
                   diff.update_leaf(key_package.into())
@@ -236,18 +218,26 @@ fn apply_proposals(&self, other_inputs: OtherInputs) -> Result<(TreeSyncDiff), A
                   my_new_key_package = Some(key_package)
               }
           },
-          Add(node) => diff.add(key_package.into()),
+          Add(key_package) => diff.add(TreeSyncNode::from(key_package)),
           // It's not clear yet how to expose "identity" to TreeSync.
-          Remove(identity) => diff.remove(identity),
+          Remove(leaf_index) => {
+              // If we process a remove, we need to include a path in the end
+              path_required = true;
+              diff.remove(leaf_index),
+          }
         };
     }
 
-    // If we want to process a path and/or one of the updates was a
+    // If we want to create a path and/or one of the updates was a
     // self-update.
-    if path_required || my_key_package.is_some() {
+    if path_required || my_new_key_package.is_some() {
+        // a path is required, but there's no explicit update, generate a new key_package
+        if my_new_key_package.is_none() {
+            my_new_key_package = key_store.generate_key_package_bundle(...);
+        }
         // The private values generated in the process are put into the key store
         // This will compute the path secret and set it in the new leaf node.
-        diff.update_path(&key_store, diff, identity, TreeSyncLeafNode(my_key_package.unwrap()), node_seed)?;
+        diff.create_update_path(&key_store, TreeSyncLeafNode(my_new_key_package.unwrap()))?;
     } else {
         diff
     }
@@ -288,3 +278,27 @@ Questions:
   to return an UpdatePath. Otherwise it would be a vector of UpdatePathNode.
 
 TODO: Create a KeyStore API for TreeKem. See https://github.com/franziskuskiefer/key-store-rs/blob/main/src/traits.rs
+
+## Open Questions/TODOs:
+
+- [ ] What's the `BinaryTree` API? (FK)
+- [ ] How do diffs work with the key store? (FK)
+  * There's now a TreeSync specific KeyStore API that includes temporary values.
+  - [X] Write an example of what kind of secrets we want to store and when, as
+        well as what kind of secrets we want to delete and when.
+  - [ ] Store secrets based on group + epoch.
+  - [ ] Implement CRUD interface.
+- [ ] What's the most efficient data structure for `TreeSyncDiff`? (FK)
+  * If it's a vector, the elements should get a struct.
+  * Initial idea is to make it a `HashMap<NodeIndex,TreeSyncNode>`
+- [ ] Does any of these structs need internal mutability? (FK)
+- [ ] Should there be shared functionality for diffs? (FK)
+- [ ] `TreeSync` should have a cache for hashes. (FK)
+  * The current design requires the underlying nodes to do the hashing.
+    Not sure if that's the optimal approach.
+- [ ] Design API for TreeDEM
+- [ ] Rework Diff types to be abstract and independent of the binary tree implementation
+  * We have the same argument here as for MLS. We need some way to address individual nodes
+    and we use indices from the array-based representation for that. As long as the underlying
+    binary tree maps that to the underlying memory model, it should work fine.
+- [ ] Do we want persistence for diffs?
