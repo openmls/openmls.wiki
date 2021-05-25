@@ -1,12 +1,13 @@
 ![](https://img.shields.io/badge/status-wip-orange.svg?style=for-the-badge)
 
-![TreeSync Architecture](./static/treesync_api.svg)
-
 ## TreeSync
 
-TreeSync is a tree structure that keeps data in a left-balanced binary tree
-structure. Not every node has to contain data. A node not containing data is
-considered blank.
+TreeSync is a tree structure that keeps public data in a left-balanced binary
+tree structure and relies on a KeyStore to store private data. Not every node
+has to contain data. A node not containing data is considered blank. The
+TreeSyncNode API determines how TreeSync interacts with the data it stores.
+
+![TreeSync Architecture](./static/treesync_api.svg)
 
 #### Node Indexing
 
