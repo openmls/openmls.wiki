@@ -78,9 +78,10 @@ impl<Node: TreeSyncNode, KeyStore: TreeSyncKeyStore> TreeSync<Node, KeyStore> {
     fn verify_parent_hashes -> Result<(), TreeSyncError> {}
 
     /// Merge the given diff into the `TreeSync` instance. This operation
-    /// re-computes all necessary tree hashes. It also commits to the
-    /// temporary values in the `KeyStore`.
-    fn merge_diff(&mut self, &key_store: KeyStore, tree_sync_diff: TreeSyncDiff) -> Result<(), TreeSyncError> {}
+    /// re-computes all necessary tree hashes.
+    /// Note, that the private values corresponding to the ones in the
+    /// TreeSync should be committed at the same time.
+    fn merge_diff(&mut self, tree_sync_diff: TreeSyncDiff) -> Result<(), TreeSyncError> {}
 
     /// Create an empty diff based on this TreeSync instance all operations
     /// are created based on an initial, empty diff.
