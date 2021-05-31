@@ -26,16 +26,6 @@ below it.
 
 ```rust
 trait TreeSyncNode {
-    /// NodeSeed represent a value from which a (parent) `TreeSyncNode` can be
-    /// generated. In MLS, this corresponds to a path_secret.
-    type NodeSeed;
-
-    /// The private state of a given `TreeSyncNode`.
-    type PrivateState;
-
-    /// The handle under which the private value of a node should be indexed.
-    type PrivateStateHandle;
-
     /// Return the value of the node relevant for the parent hash and tree hash.
     /// In case of MLS, this would be the node's HPKEPublicKey. TreeSync
     /// can then gather everything necessary to build the `ParentHashInput`,
@@ -58,6 +48,7 @@ trait TreeSyncNode {
     fn parent_hash(&self) -> &[u8] {}
 
     /// Set the tree hash value for the given node.
+    /// This assuming that the node caches the tree hash.
     fn set_tree_hash(&mut self, Vec<u8>) {}
 
     /// Get the tree hash value for the given node.
@@ -65,84 +56,7 @@ trait TreeSyncNode {
 
     /// Verify the signature on a given leaf node. Returns an
     /// error if called on a non-leaf node.
-    fn verify(&self) -> Result<bool, TreeSyncNodeError>
-
-    /// Create a TreeSyncNode and a new node_seed from a node_seed.
-    fn from_node_seed(node_seed: NodeSeed) -> (Self, NodeSeed) {}
-}
-```
-
-### KeyStore API
-
-TreeSync requires a place in which to store secrets and private keys. In
-particular, it should store:
-* Pairs of `(PrivateState, NodeSeed)` indexed by `PrivateStateHandle` for updates to one's own leaf node. These
-  are independent of a given group and get consumed when used.
-* A `NodeSeed`, which represents the `CommitSecret` in MLS-terms.
-* A number of `PrivateState`, representing the private values of the nodes in
-  one's own direct path, indexed by Node indices. This includes the
-  `PrivateState` of the leaf.
-* A temporary `Vec<PrivateState>`, for the private part of a provisional
-  TreeSync state.
-* A temporary `NodeSeed`, for the private part of a provisional TreeSync state.
-
-The individual get and erase functions allow the persistence of derivations of
-the `NodeSeed` before deleting it.
-
-```rust
-trait TreeSyncKeyStore<Node: TreeSyncNode> {
-    /// Store a pair of `Node::NodeSeed` and `Node::PrivateState` corresponding to a
-    /// `Node` meant to be used as a leaf node in a future update. Note, that
-    /// the `Node::NodeSeed` will only be used if we commit the update ourselves.
-    fn store_leaf_node_private_state(&mut self, node_seed: Node::NodeSeed, private_values: Node::PrivateState) {}
-
-    /// Take a pair of `Node::NodeSeed` and `Node::PrivateState` corresponding to a
-    /// `Node::PrivatStateHandle`, thereby removing it from the store.
-    fn take_leaf_node_private_state(&mut self, handle: Node::PrivateStateHandle) -> Result<(Node::NodeSeed, Node:: PrivateState), KeyStoreError> {}
-
-    /// Store the temporary `Vec<Node::PrivateState>` and `Node::NodeSeed`.
-    fn store_temporary_private_states(&mut self, private_values: (Vec<Node::PrivateState>, Node::NodeSeed)) {}
-
-    /// Commit to the current temporary `Vec<Node::PrivateState>` and `Node::NodeSeed`
-    /// by using it to overwrite the corresponding non-temporary values.
-    fn commit_to_temporary_values(&mut self) {}
-
-    /// Get the `Node::NodeSeed`. Note, that it should be removed using
-    /// `erase_node_seed` after it was used.
-    fn node_seed(&self) -> Node::NodeSeed {}
-
-    /// Get the `Node::NodeSeed`. Note, that it should be removed using
-    /// `erase_node_seed` after it was used.
-    fn erase_node_seed(&mut self) {}
-}
-```
-
-### Binary Tree API
-
-`TreeSync` relies on an underlying full, left-balenced binary tree
-representation `FLBBinaryTree` to organise its data and to process it.
-
-As discussed above, the following binary tree API relies on the indices of an
-array-based binary tree representation. While the binary tree implementation
-needs to provide an interface based on these indices, it does not necessarily
-need to organise the data in memory in the style of the array-representation.
-
-```rust
-trait FLBBinaryTree<Node> {
-    /// Obtain a reference to the data contained in the `Node` at index `node_index`.
-    /// Returns an error if the index is outside of the tree.
-    fn node(&self, node_index: NodeIndex) -> Result<&Node, FLBBBinaryTreeError>
-
-    /// Obtain a mutable reference to the data contained in the `Node` at index `node_index`.
-    /// Returns an error if the index is outside of the tree.
-    fn node_mut(&mut self, node_index: NodeIndex) -> Result<&mut Node, FLBBBinaryTreeError>
-
-    /// Add two nodes to the right side of the tree. Nodes can only be
-    /// added in pairs to keep the tree full.
-    fn add(&mut self, node_1:Node , node_2: Node) -> Result<(), FLBBBinaryTreeError>
-
-    /// Remove the two rightmost nodes of the tree.
-    fn remove(&mut self) -> Result<(), FLBBBinaryTreeError>
+    fn verify(&self) -> Result<bool, TreeSyncNodeError> {}
 }
 ```
 
@@ -188,31 +102,18 @@ impl<Node: TreeSyncNode, KeyStore: TreeSyncKeyStore> TreeSyncDiff<Node> {
     /// Adds a new leaf to the tree either by filling a blank leaf or by creating a new leaf,
     /// inserting intermediate blanks as necessary. This also adds the leaf_index of the new
     /// leaf to the `unmerged_leaves` state of the parent nodes in its direct path.
-    fn add(&mut self, leaf_node: Node) -> Result<TreeSyncDiff, TreeSyncError> {}
+    fn add_leaf(&mut self, leaf_node: Node) -> Result<TreeSyncDiff, TreeSyncError> {}
 
     /// Remove a group member by blanking the target leaf and its direct path.
-    fn remove(&mut self, leaf_index: LeafIndex) -> Result<TreeSyncDiff, TreeSyncError> {}
-
-    /// Update a leaf node with the given `leaf_node`, as well as its direct path based on the `leaf_node`'s
-    /// corresponding `NodeSeed` which we can get from the KeyStore.
-    /// This also computes and sets the `parent_hash` of all nodes involved. This funtion returns the diff
-    /// resulting from the changes to the TreeSync instance, as well as a list of `NodeSeed`s derived
-    /// from the initial `NodeSeed`. These `NodeSeed` instances are not deposited in the KeyStore, but
-    /// instead are meant to be distributed to other members of the group (and before that encrypted via
-    /// TreeKEM).
-    fn create_update_path(&mut self, key_store: &KeyStore, leaf_node: Node) -> (TreeSyncDiff, Vec<NodeSeed>) {}
+    fn remove_leaf(&mut self, leaf_index: LeafIndex) -> Result<TreeSyncDiff, TreeSyncError> {}
 
     /// Process a given update path, consisting of a vector of `Node`. This
     /// function
     /// * replaces the nodes in the direct path of the given `leaf_node` with the
-    ///   the ones in `path`,
-    /// * determines the lowest common ancestor of the given `leaf_node` and our own
-    ///   leaf and creates a new path based on the given `node_seed` from that
-    ///   ancestor,
-    /// * checks that the node contents resulting from the two steps are consistent and
-    /// * stores the PrivateState of each of the new nodes, as well as the final
-    /// * `NodeSeed` in the KeyStore as temporary values.
-    fn process_update_path(&mut self, key_store: &KeyStore, leaf_node: Node, path: Vec<Node>, node_seed: NodeSeed) -> TreeSyncDiff {}
+    ///   the ones in `path` and
+    /// * computes the `parent_hash` of all nodes in the path and compares it to the one in
+    ///   the `leaf_node`.
+    fn update_path(&mut self, leaf_node: Node, path: Vec<Node>) -> TreeSyncDiff {}
 
     /// Compute the tree hash of the TreeSync instance we would get when merging the diff.
     fn tree_hash(&self) -> Vec<u8> {}
@@ -260,6 +161,7 @@ fn apply_proposals(&self, key_store: &KeyStore, proposal_list: Vec<Proposal>) ->
         };
     }
 
+
     // If we want to create a path and/or one of the updates was a
     // self-update.
     if path_required || my_new_key_package.is_some() {
@@ -267,12 +169,17 @@ fn apply_proposals(&self, key_store: &KeyStore, proposal_list: Vec<Proposal>) ->
         if my_new_key_package.is_none() {
             my_new_key_package = key_store.generate_key_package_bundle(...);
         }
+        // We assume that this function gives us the path based on the leaf_secret of the
+        // key package bundle, which is in the key store.
+        let (path, path_secrets) = create_path(&key_store, &my_new_key_package)?;
         // The private values generated in the process are put into the key store
         // This will compute the path secret and set it in the new leaf node.
-        diff.create_update_path(&key_store, TreeSyncLeafNode(my_new_key_package.unwrap()))?;
+        diff.update_path(TreeSyncLeafNode(my_new_key_package.unwrap()), path)?;
     } else {
         diff
     }
+
+    // We can now call TreeKEM and encrypt the `path_secrets` (see below).
 }
 ```
 
@@ -310,6 +217,83 @@ Questions:
   to return an UpdatePath. Otherwise it would be a vector of UpdatePathNode.
 
 TODO: Create a KeyStore API for TreeKem. See https://github.com/franziskuskiefer/key-store-rs/blob/main/src/traits.rs
+
+
+### KeyStore API (old API for TreeSync)
+
+TreeSync requires a place in which to store secrets and private keys. In
+particular, it should store:
+* Pairs of `(PrivateState, NodeSeed)` indexed by `PrivateStateHandle` for updates to one's own leaf node. These
+  are independent of a given group and get consumed when used.
+* A `NodeSeed`, which represents the `CommitSecret` in MLS-terms.
+* A number of `PrivateState`, representing the private values of the nodes in
+  one's own direct path, indexed by Node indices. This includes the
+  `PrivateState` of the leaf.
+* A temporary `Vec<PrivateState>`, for the private part of a provisional
+  TreeSync state.
+* A temporary `NodeSeed`, for the private part of a provisional TreeSync state.
+
+The individual get and erase functions allow the persistence of derivations of
+the `NodeSeed` before deleting it.
+
+```rust
+trait TreeSyncKeyStore<Node: TreeSyncNode> {
+    /// Store a pair of `Node::NodeSeed` and `Node::PrivateState` corresponding to a
+    /// `Node` meant to be used as a leaf node in a future update. Note, that
+    /// the `Node::NodeSeed` will only be used if we commit the update ourselves.
+    fn store_leaf_node_private_state(&mut self, node_seed: Node::NodeSeed, private_values: Node::PrivateState) {}
+
+    /// Take a pair of `Node::NodeSeed` and `Node::PrivateState` corresponding to a
+    /// `Node::PrivatStateHandle`, thereby removing it from the store.
+    fn take_leaf_node_private_state(&mut self, handle: Node::PrivateStateHandle) -> Result<(Node::NodeSeed, Node:: PrivateState), KeyStoreError> {}
+
+    /// Store the temporary `Vec<Node::PrivateState>` and `Node::NodeSeed`.
+    fn store_temporary_private_states(&mut self, private_values: (Vec<Node::PrivateState>, Node::NodeSeed)) {}
+
+    /// Commit to the current temporary `Vec<Node::PrivateState>` and `Node::NodeSeed`
+    /// by using it to overwrite the corresponding non-temporary values.
+    fn commit_to_temporary_values(&mut self) {}
+
+    /// Get the `Node::NodeSeed`. Note, that it should be removed using
+    /// `erase_node_seed` after it was used.
+    fn node_seed(&self) -> Node::NodeSeed {}
+
+    /// Get the `Node::NodeSeed`. Note, that it should be removed using
+    /// `erase_node_seed` after it was used.
+    fn erase_node_seed(&mut self) {}
+}
+```
+
+
+## Binary Tree API
+
+`TreeSync`, `TreeKEM` and `TreeDEM` rely on an underlying full, left-balenced
+binary tree representation `FLBBinaryTree` to organise its data and to process
+it.
+
+As discussed above, the following binary tree API relies on the indices of an
+array-based binary tree representation. While the binary tree implementation
+needs to provide an interface based on these indices, it does not necessarily
+need to organise the data in memory in the style of the array-representation.
+
+```rust
+trait FLBBinaryTree<Node> {
+    /// Obtain a reference to the data contained in the `Node` at index `node_index`.
+    /// Returns an error if the index is outside of the tree.
+    fn node(&self, node_index: NodeIndex) -> Result<&Node, FLBBBinaryTreeError> {}
+
+    /// Obtain a mutable reference to the data contained in the `Node` at index `node_index`.
+    /// Returns an error if the index is outside of the tree.
+    fn node_mut(&mut self, node_index: NodeIndex) -> Result<&mut Node, FLBBBinaryTreeError> {}
+
+    /// Add two nodes to the right side of the tree. Nodes can only be
+    /// added in pairs to keep the tree full.
+    fn add(&mut self, node_1:Node , node_2: Node) -> Result<(), FLBBBinaryTreeError> {}
+
+    /// Remove the two rightmost nodes of the tree.
+    fn remove(&mut self) -> Result<(), FLBBBinaryTreeError> {}
+}
+```
 
 ## Open Questions/TODOs:
 
