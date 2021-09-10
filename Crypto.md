@@ -42,6 +42,30 @@ The evercrypt Rust crate implements the OpenMLS crypto traits for the algorithm 
 
 See `evercrypt-rs/src/openmls_crypto.rs` for details.
 
+These evercrypt functions are currently used by OpenMLS:
+
+```
+SignatureMode
+random_vec
+hkdf_extract
+hkdf_expand
+AeadMode
+random_array
+DigestMode
+HmacMode
+hash
+digest_size
+aead_tag_size
+aead_key_size
+AeadError
+aead_encrypt
+aead_decrypt
+SignatureError
+signature_key_gen
+p256_ecdsa_random_nonce
+sign
+```
+
 #### HPKE
 
 [![hpke][hpke]][hpke-link]
