@@ -91,14 +91,7 @@ a `NodeReference` to one of the node's children.
         &mut self,
         leaf_index: LeafIndex,
         new_leaf: T,
-    ) -> Result<(), ABinaryTreeDiffError> {
-        if leaf_index > self.leaf_count() {
-            return Err(ABinaryTreeDiffError::OutOfBounds);
-        }
-        let node_index = to_node_index(leaf_index);
-        self.add_to_diff(node_index, new_leaf)?;
-        Ok(())
-    }
+    ) -> Result<(), ABinaryTreeDiffError> {}
 
     /// Extend the tree by a leaf and its new parent node.
     pub(crate) fn add_leaf(
