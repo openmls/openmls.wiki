@@ -221,4 +221,131 @@ a `NodeReference` to one of the node's children.
 
 ```
 
-TODO: TreeSync and TreeSyncDiff APIs
+### TreeSync and Diff APIs
+
+#### TreeSync API
+
+```rust
+    /// Return the tree hash of the root node.
+    pub(crate) fn tree_hash(&self) -> &[u8] {}
+
+    /// Merge the given diff into the `TreeSync` instance, refreshing the
+    /// `tree_has` value in the process.
+    pub(crate) fn merge_diff(
+        &mut self,
+        tree_sync_diff: StagedTreeSyncDiff,
+    ) -> Result<(), TreeSyncError> {}
+
+    /// Create an empty diff based on this TreeSync instance all operations
+    /// are created based on an initial, empty diff.
+    pub(crate) fn empty_diff(&self) -> TreeSyncDiff {}
+
+    /// For use with a Welcome message.
+    pub(crate) fn from_nodes_with_secrets(
+        backend: &impl OpenMlsCryptoProvider,
+        ciphersuite: &Ciphersuite,
+        node_options: &[Option<Node>],
+        sender_index: LeafIndex,
+        path_secret_option: Option<PathSecret>,
+        key_package_bundle: KeyPackageBundle,
+    ) -> Result<Self, TreeSyncError> {}
+
+    /// Create a TreeSync instance from a vector of nodes. TODO: Document what
+    /// validation checks we are doing here.
+    pub(crate) fn from_nodes(
+        backend: &impl OpenMlsCryptoProvider,
+        ciphersuite: &Ciphersuite,
+        node_options: &[Option<Node>],
+        key_package_bundle: KeyPackageBundle,
+    ) -> Result<Self, TreeSyncError> {}
+
+    /// Return a list of tuples of `(LeafIndex, &KeyPackage)` according to the
+    /// non-blank leaves of the tree.
+    pub(crate) fn leaves(&self) -> Result<Vec<(LeafIndex, &KeyPackage)>, TreeSyncError> {}
+    ```
+
+#### TreeSync Diff API
+
+```rust
+    /// Update an existing leaf node and blank the nodes in the updated leaf's
+    /// direct path. Returns an error if the target leaf is blank.
+    pub(crate) fn update_leaf(
+        &mut self,
+        leaf_node: KeyPackage,
+        leaf_index: LeafIndex,
+    ) -> Result<(), TreeSyncDiffError> {}
+
+    /// Adds a new leaf to the tree either by filling a blank leaf or by
+    /// creating a new leaf, inserting intermediate blanks as necessary. This
+    /// also adds the leaf_index of the new leaf to the `unmerged_leaves` state
+    /// of the parent nodes in its direct path.
+    pub(crate) fn add_leaf(&mut self, leaf_node: KeyPackage) -> Result<(), TreeSyncDiffError> {}
+
+    /// Remove a group member by blanking the target leaf and its direct path.
+    pub(crate) fn blank_leaf(&mut self, leaf_index: LeafIndex) -> Result<(), TreeSyncDiffError> {}
+
+    /// This function is used to apply our own `path` to this `TreeSync` instance.
+    pub(crate) fn apply_own_update_path(
+        &mut self,
+        backend: &impl OpenMlsCryptoProvider,
+        ciphersuite: &Ciphersuite,
+        key_package_bundle_payload: KeyPackageBundlePayload,
+        credential_bundle: &CredentialBundle,
+    ) -> Result<(KeyPackage, Vec<PlainUpdatePathNode>, CommitSecret), TreeSyncDiffError> {}
+
+    /// This function is used to apply the received `path` to this `TreeSync` instance.
+    pub(crate) fn apply_received_update_path(
+        &mut self,
+        backend: &impl OpenMlsCryptoProvider,
+        ciphersuite: &Ciphersuite,
+        sender_leaf_index: LeafIndex,
+        key_package: &KeyPackage,
+        path: Vec<ParentNode>,
+        path_secret: PathSecret,
+    ) -> Result<(), TreeSyncDiffError> {}
+
+    /// Compute the resolution of the copath of the leaf node corresponding to
+    /// the given leaf index. This includes the neighbour of the given leaf. If
+    /// an exclusion list is given, do not add the public keys of the leaves
+    /// given in the list.
+    pub(crate) fn copath_resolutions(
+        &self,
+        leaf_index: LeafIndex,
+        exclusion_list: &[LeafIndex],
+    ) -> Result<Vec<Vec<HpkePublicKey>>, TreeSyncDiffError> {}
+
+    /// Verify the parent hashes of all nodes in the tree. NOTE: This is needed
+    /// when validating a received `RatchetTreeExtension` or similar.
+    pub(crate) fn verify_parent_hashes(
+        &self,
+        backend: &impl OpenMlsCryptoProvider,
+        ciphersuite: &Ciphersuite,
+    ) -> Result<(), TreeSyncDiffError> {}
+
+    /// This turns the diff into a staged diff. In the process, the diff
+    /// computes and sets the new tree hash.
+    pub(crate) fn to_staged_diff(
+        mut self,
+        backend: &impl OpenMlsCryptoProvider,
+        ciphersuite: &Ciphersuite,
+    ) -> Result<StagedTreeSyncDiff, TreeSyncDiffError> {}
+
+    /// Returns the position of the shared subtree root in the direct path of
+    /// the given leaf index. NOTE: This is required by TreeKEM to figure out
+    /// the position of the target ciphertext in an `UpdatePath`.
+    pub(crate) fn subtree_root_position(
+        &self,
+        leaf_index: LeafIndex,
+    ) -> Result<usize, TreeSyncDiffError> {}
+
+    /// Returns the positions in the filtered copath resolution (i.e. the
+    /// position in the copath, as well as the position in the resolution of the
+    /// copath node), as well as the matching private key. NOTE: This is
+    /// required by TreeKEM to figure out the key we need to decrypt, as well as
+    /// the position of the target ciphertext in an `UpdatePath`.
+    pub(crate) fn decryption_key(
+        &self,
+        sender_leaf_index: LeafIndex,
+        exclusion_list: &[LeafIndex],
+    ) -> Result<(&HpkePrivateKey, usize), TreeSyncDiffError> {}
+```
