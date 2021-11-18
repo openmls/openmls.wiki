@@ -18,7 +18,7 @@ During this phase applications using OpenMLS can inspect incoming Commit message
 
 ## Detailed list of validation steps
 
-*Semantic validation of message framing*
+**Semantic validation of message framing**
  - [ ] ValSem1 Wire format
  - [ ] ValSem2 Group id
  - [ ] ValSem3 Epoch
@@ -30,13 +30,13 @@ During this phase applications using OpenMLS can inspect incoming Commit message
  - [ ] ValSem9 Confirmation tag presence
  - [ ] ValSem10 Signature verification
 
-*Semantic validation of proposals covered by a Commit*
+**Semantic validation of proposals covered by a Commit**
  - [ ] ValSem100 Add Proposal: Double join check
  - [ ] ValSem101 Add Proposal: required capabilities
  - [ ] ValSem102 Remove Proposal: Ghost removal check
  - [ ] ValSem103 Update Proposal: Identity must be unchanged
 
-*Commit message validation*
+**Commit message validation**
  - [ ] ValSem200 Commit must not cover inline self Remove proposal
  - [ ] ValSem201 Path must be present, if Commit contains Removes or Updates
  - [ ] ValSem202 Path must be the right length
