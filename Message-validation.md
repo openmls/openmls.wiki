@@ -32,13 +32,16 @@ During this phase applications using OpenMLS can inspect incoming Commit message
 
 **Semantic validation of proposals covered by a Commit**
  - [ ] ValSem100 Add Proposal: Identity in proposals must be unique among proposals
- - [ ] ValSem101 Add Proposal: HPKE init key in proposals must be unique among proposals
- - [ ] ValSem102 Add Proposal: Identity in proposals must be unique among existing group members
- - [ ] ValSem103 Add Proposal: HPKE init key in proposals must be unique among existing group members
- - [ ] ValSem104 Add Proposal: required capabilities
- - [ ] ValSem105 Remove Proposal: Removed member must be an existing group member
- - [ ] ValSem106 Update Proposal: Identity must be unchanged between existing member and new proposal
- - [ ] ValSem107 Update Proposal: HPKE init key must be unique among existing members
+ - [ ] ValSem101 Add Proposal: Signature public key in proposals must be unique among proposals
+ - [ ] ValSem102 Add Proposal: HPKE init key in proposals must be unique among proposals
+ - [ ] ValSem103 Add Proposal: Identity in proposals must be unique among existing group members
+ - [ ] ValSem104 Add Proposal: Signature public key in proposals must be unique among existing group members
+ - [ ] ValSem105 Add Proposal: HPKE init key in proposals must be unique among existing group members
+ - [ ] ValSem106 Add Proposal: required capabilities
+ - [ ] ValSem107 Remove Proposal: Removed member must be an existing group member
+ - [ ] ValSem108 Update Proposal: Identity must be unchanged between existing member and new proposal
+ - [ ] ValSem109 Update Proposal: Signature public key must be unique among existing members
+ - [ ] ValSem110 Update Proposal: HPKE init key must be unique among existing members
 
 **Commit message validation**
  - [ ] ValSem200 Commit must not cover inline self Remove proposal
