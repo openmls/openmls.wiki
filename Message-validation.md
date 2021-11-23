@@ -22,7 +22,7 @@ During this phase applications using OpenMLS can inspect incoming Commit message
  - [ ] ValSem1 Wire format
  - [ ] ValSem2 Group id
  - [ ] ValSem3 Epoch
- - [ ] ValSem4 Sender: Member: check the member exists
+ - [ ] ValSem4 Sender: Member: check the sender points to a non-blank leaf
  - [ ] ValSem5 Application messages must use ciphertext
  - [ ] ValSem6 Ciphertext: decryption needs to work
  - [ ] ValSem7 Membership tag presence
@@ -41,8 +41,7 @@ During this phase applications using OpenMLS can inspect incoming Commit message
  - [ ] ValSem107 Remove Proposal: Removed member must be unique among proposals
  - [ ] ValSem108 Remove Proposal: Removed member must be an existing group member
  - [ ] ValSem109 Update Proposal: Identity must be unchanged between existing member and new proposal
- - [ ] ValSem110 Update Proposal: Signature public key must be unique among existing members
- - [ ] ValSem111 Update Proposal: HPKE init key must be unique among existing members
+ - [ ] ValSem110 Update Proposal: HPKE init key must be unique among existing members
 
 **Commit message validation**
  - [ ] ValSem200 Commit must not cover inline self Remove proposal
