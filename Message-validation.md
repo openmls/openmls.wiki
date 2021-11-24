@@ -51,6 +51,15 @@ During this phase applications using OpenMLS can inspect incoming Commit message
  - [ ] ValSem204 Public keys from Path must be verified and match the private keys from the direct path
  - [ ] ValSem205 Confirmation tag must be successfully verified
 
+## Required Capabilities
+### Config check
+- `config::mod::check_required_capabilities_support` ensure that OpenMLS supports the list of required capabilities
+
+### KeyPackages
+- `KeyPackage::validate_required_capabilities` Check that all extensions that are required, are supported by this key package.
+
+Also see #549
+
 # API
 
 ```rust
