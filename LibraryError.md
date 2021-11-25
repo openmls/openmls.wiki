@@ -48,3 +48,26 @@ the function documentation. For example as follows.
 /// right. This function should not throw an error. However, it might throw
 /// an `OutOfBounds` error if there is a bug in the implementation.
 ```
+
+Wherever a `LibraryError` is used in the code, e.g. in place of an `unwrap`, it
+should be preceded by a comment explaining why this error should never be
+returned at this position. As an example, consider the following function.
+
+```rust
+/// Returns a vector containing the nodes of the tree in-order, i.e. in the
+/// array representation of the diff. This function should not fail and only
+/// returns a `Result`, because it might throw a
+/// [LibraryError](ABinaryTreeError::LibraryError).
+pub(crate) fn export_nodes(&self) -> Result<Vec<T>, ABinaryTreeDiffError> {
+    let mut nodes = Vec::new();
+    for node_index in 0..self.size() {
+        let node = self
+            .node_by_index(node_index)
+            // Every node index within size() should point to a node in the
+            // diff.
+            .ok_or(ABinaryTreeDiffError::LibraryError)?;
+        nodes.push(node.clone());
+    }
+    Ok(nodes)
+}
+```
