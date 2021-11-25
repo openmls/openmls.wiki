@@ -33,6 +33,18 @@ The doc string of the corresponding `LibraryError` should indicate that it is
 indeed only thrown when there is an implementation bug.
 
 ```rust
-    // As part of the error enum defined using the `implement_error!` macro.
-    LibraryError = "An unrecoverable error has occurred due to a bug in the implementation.",
+// As part of the error enum defined using the `implement_error!` macro.
+LibraryError = "An unrecoverable error has occurred due to a bug in the implementation.",
+```
+
+In some cases, functions can call other functions that might throw non-library
+errors depending on their inputs. If, due to the inputs chosen in the
+higher-level function, this should not be the case (and one might be tempted to
+`unwrap`), the function should instead propagate the error and document this in
+the function documentation. For example as follows.
+
+```rust
+/// Returns references to the leaves of the diff in order from left to
+/// right. This function should not throw an error. However, it might throw
+/// an `OutOfBounds` error if there is a bug in the implementation.
 ```
