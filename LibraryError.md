@@ -1,0 +1,38 @@
+![](https://img.shields.io/badge/status-wip-orange.svg?style=for-the-badge)
+
+OpenMLS is in the process of transitioning to a style that attempts to never
+`panic`, but instead throw a dedicated `LibraryError` if an unrecoverable error
+occurs that is due to a bug in the implementation. The progress of this
+endeavour is tracked in issue
+[#261](https://github.com/openmls/openmls/issues/261).
+
+Every module that adopts this strategy should have the following paragraph in
+its module documentation.
+
+```rust
+//! ### Don't Panic!
+//!
+//! Functions in this module should never panic. However, if there is a bug in
+//! the implementation, a function will return an unrecoverable `LibraryError`.
+//! This means that some functions that are not expected to fail and throw an
+//! error, will still return a `Result` since they may throw a `LibraryError`.
+```
+
+Similarly, functions that can throw a `LibraryError` should indicate this in
+their function docs. For example, the following function would not ordinarily
+throw an error, but might throw a `LibraryError`.
+
+```rust
+/// Return a vector of leaves sorted according to their position in the tree
+/// from left to right. This function should not fail and only returns a
+/// `Result`, because it might throw a
+/// [LibraryError](ABinaryTreeError::LibraryError).
+```
+
+The doc string of the corresponding `LibraryError` should indicate that it is
+indeed only thrown when there is an implementation bug.
+
+```rust
+    // As part of the error enum defined using the `implement_error!` macro.
+    LibraryError = "An unrecoverable error has occurred due to a bug in the implementation.",
+```
