@@ -19,6 +19,7 @@ must be published to crates.io.
 Pre-release versions are defined by appending a hyphen and a series of dot
 separated identifiers, i.e. `-pre.x` where `x` gets counted up starting at 1.
 Pre-releases must get tagged but don't require release notes or any other documentation.
+It is also sufficient to tag only for the most high-level crate being published.
 
 ---
 
