@@ -1,0 +1,7 @@
+We'll capture the current state of WebAssembly support here.
+
+PR #1483 adds Wasm support. The Wasm environment has some limitations, though:
+- We do not have threads and parallelism. The test_framework usually uses `rayon` for parallel iteration, but in Wasm we fall back to plain sequential iterators.
+- We have to pull in JS APIs for randomness and the current time. Effectively, we need the `web_sys` crate to work. This means we can't run in environments where these are not available, but since we need the functionality in order to work at all, this is an acceptable limitation. In order to signal that support is available, set the `js` feature. Note that this also sets the `js` feature on the `getrandom` crate, which makes it get the randomness from JS.
+- Not all tests are executed. The Wasm testing tooling uses it's own attributes instead of `#[test]`, and they have not been added to all tests. In addition, some tests make heavy use of the file system. These we will likely skip in Wasm for the foreseeable future.
+- Also related to tests, there is testing module at the crate root (end of `openmls/src/lib.rs`) that only exists when compiled for wasm tests. This is needed in order for the tests to run and is the pattern described in https://github.com/la10736/rstest/issues/211#issuecomment-1701238125.
