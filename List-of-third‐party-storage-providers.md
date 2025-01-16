@@ -1,1 +1,2 @@
- - Sled DB: https://github.com/erskingardner/openmls-sled-storage?tab=readme-ov-file
+- Sled DB: https://github.com/erskingardner/openmls-sled-storage
+- LMDB: https://github.com/erskingardner/openmls-lmdb-storage
